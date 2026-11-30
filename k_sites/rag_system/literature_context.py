@@ -94,6 +94,7 @@ class LiteratureRecord:
     doi: Optional[str]
     keywords: List[str]
     evidence_quality: str = "unknown"  # high, medium, low, unknown
+    citation_count: Optional[int] = None
 
 class LiteratureMiner:
     """

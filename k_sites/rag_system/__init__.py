@@ -5,6 +5,17 @@ This module provides comprehensive RAG (Retrieval-Augmented Generation) capabili
 for predicting gene knockout phenotypes by mining and analyzing scientific literature.
 """
 
+from .biological_retriever import (
+    AbstractCache,
+    AliasResolver,
+    BiologicalRetriever,
+    CrossEncoderReranker,
+    EmbeddingRanker,
+    EuropePmcClient,
+    NcbiClient,
+    QueryBuilder,
+    pack_publications,
+)
 from .llm_predictor import LocalLlmPredictor
 from .literature_context import (
     # Core classes
@@ -42,6 +53,15 @@ __all__ = [
     'PhenotypeExtractor',
     'RAGPhenotypePredictor',
     'LocalLlmPredictor',
+    'BiologicalRetriever',
+    'NcbiClient',
+    'AliasResolver',
+    'QueryBuilder',
+    'EuropePmcClient',
+    'EmbeddingRanker',
+    'CrossEncoderReranker',
+    'AbstractCache',
+    'pack_publications',
     
     # Data classes
     'PhenotypePrediction',

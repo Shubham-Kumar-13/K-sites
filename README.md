@@ -44,7 +44,7 @@ GO term + organism
 | **Knockout viability** | MGI, IMPC (mouse), SGD (yeast), ZFIN (zebrafish), FlyBase (fly), WormBase (worm); human and rat genes use the one-to-one mouse ortholog; zebrafish, fly, worm and Xenopus genes without a measurement of their own get the mouse ortholog's knockout as a hint only | Lethal / subviable / viable, the stage of death, the number of knockout lines, the papers behind it. |
 | **Cell-line essentiality** | DepMap 24Q4 CRISPR screens | In what percentage of 1,178 human cancer cell lines losing the gene kills the cells. |
 | **Loss-of-function tolerance, expression, paralogs** | gnomAD v4.1, GTEx v8, Ensembl Compara | Context for the advice: constrained genes, tissue-restricted genes (tissue-specific knockout), close paralogs (double knockout). |
-| **Phenotype prediction** (optional, experimental) | PubMed retrieval and server-side open language models | Fast: Meta Llama 3.1 8B Instruct. In-depth: Qwen 2.5 32B Instruct. Used only for genes without a measured result and without a lethality estimate. |
+| **Phenotype prediction** (optional, experimental) | PubMed + Europe PMC, MedCPT biomedical retrieval/reranking, server-side open language models | Fast: Meta Llama 3.1 8B Instruct. In-depth: Qwen 2.5 32B Instruct. Used only for genes without a measured result and without a lethality estimate. |
 
 The safety verdict follows the measurement that matches what you will knock out (`--knockout-context`): **cultured cells** (DepMap decides, the default for human) or a **whole organism** (the knockout animal or yeast decides, the default for everything else). The other measurement is shown too: *TDG* and *POLB* kill the mouse embryo but human cell lines tolerate their loss.
 
@@ -65,7 +65,7 @@ pip install -e .
 Optional extras:
 
 ```bash
-pip install -e '.[rag]'      # phenotype prediction (sentence-transformers, FAISS)
+pip install -e '.[rag]'      # phenotype prediction (MedCPT retrieval and reranking)
 pip install -e '.[webapp]'   # web application
 pip install -e '.[all]'      # everything
 ```
@@ -83,6 +83,16 @@ RAG uses an OpenAI-compatible model server on the backend; website users never s
 export KSITES_LLM_BASE_URL="http://127.0.0.1:8000/v1"
 export KSITES_FAST_MODEL="meta-llama/Meta-Llama-3.1-8B-Instruct"
 export KSITES_DEEP_MODEL="Qwen/Qwen2.5-32B-Instruct"
+```
+
+Literature retrieval uses `ncbi/MedCPT-Query-Encoder`, `ncbi/MedCPT-Article-Encoder` and
+`ncbi/MedCPT-Cross-Encoder`. Models and abstracts are cached locally. Useful optional settings:
+
+```bash
+export KSITES_RAG_CACHE_DIR="/var/cache/k-sites/rag"
+export KSITES_RAG_SEARCH_RETMAX="100"       # papers retrieved per query before deduplication
+export KSITES_RAG_CONTEXT_TOKENS="24000"   # ranked abstracts packed per gene, not a paper-count cap
+export KSITES_RAG_SEMANTIC_SCHOLAR="true" # optional citation metadata
 ```
 
 ---

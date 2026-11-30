@@ -312,6 +312,13 @@ ANALYTICAL_TERMS = {
             per token. RAG runs for every gene that lacks measured knockout evidence and an estimate; there is no
             25-gene prediction cap. The number of genes shown in the report does not limit the analysis.</p>
 
+            <p><strong>Biomedical retrieval:</strong> K-Sites resolves gene aliases, builds organism-aware PubMed
+            queries, deduplicates abstracts, and uses Europe PMC when PubMed coverage is insufficient. MedCPT
+            biomedical embeddings rank the evidence and a MedCPT cross-encoder reranks the leading candidates.
+            As many ranked abstracts as fit the model's context budget are supplied; there is no fixed six-paper
+            limit. Abstracts and searches are cached to reduce repeated requests. The administrator's NCBI API key
+            stays on the server and is never sent to website users.</p>
+
             <p><strong>Runtime:</strong> literature retrieval and model inference add time for every eligible gene.
             The validation panel scales its estimate with the selected mode and total discovered genes. Large GO terms
             can therefore take substantially longer with RAG enabled, especially in In-depth mode.</p>
@@ -374,7 +381,7 @@ ANALYTICAL_TERMS = {
             language-model confidence is not a measured probability. Treat every prediction as a hint to read the
             cited papers, not as a measured result.</p>
         """,
-        "reference": "PubMed retrieval with server-side Meta Llama 3.1 8B Instruct or Qwen 2.5 32B Instruct"
+        "reference": "PubMed / Europe PMC; MedCPT retrieval and reranking; server-side Meta Llama 3.1 8B Instruct or Qwen 2.5 32B Instruct"
     },
     
     "database_selection": {

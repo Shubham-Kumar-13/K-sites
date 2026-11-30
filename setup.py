@@ -55,6 +55,7 @@ setup(
     extras_require={
         "rag": [
             "sentence-transformers>=2.2.0",
+            "transformers>=4.40.0",
             "faiss-cpu>=1.7.4",
         ],
         "webapp": [
@@ -65,6 +66,7 @@ setup(
         ],
         "all": [
             "sentence-transformers>=2.2.0",
+            "transformers>=4.40.0",
             "faiss-cpu>=1.7.4",
             "flask>=3.0.0",
             "flask-sqlalchemy>=3.0.0",

@@ -8,8 +8,8 @@ from typing import Dict, List, Optional
 
 import requests
 
+from k_sites.rag_system.biological_retriever import BiologicalRetriever
 from k_sites.rag_system.literature_context import (
-    LiteratureMiner,
     LiteratureRecord,
     PhenotypePrediction,
     PhenotypeSeverity,
@@ -23,7 +23,6 @@ DEFAULT_MODELS = {
     "fast": "meta-llama/Meta-Llama-3.1-8B-Instruct",
     "in_depth": "Qwen/Qwen2.5-32B-Instruct",
 }
-MAX_ABSTRACT_LENGTH = 2500
 MAX_TOKENS = 1536
 
 RISK_FOR_SEVERITY = {
@@ -63,6 +62,7 @@ def _publication_dict(publication: LiteratureRecord) -> Dict:
         "abstract": publication.abstract,
         "publication_date": publication.publication_date,
         "journal": publication.journal,
+        "citation_count": publication.citation_count,
     }
 
 
@@ -124,7 +124,7 @@ def _build_prompt(symbol: str, taxid: str, aliases: List[str], publications: Lis
     for pub in publications:
         abstract_list.append(
             f"PMID {pub.get('pmid')}\nTitle: {pub.get('title') or 'Untitled'}\n"
-            f"Abstract: {(pub.get('abstract') or '')[:MAX_ABSTRACT_LENGTH]}"
+            f"Abstract: {pub.get('abstract') or ''}"
         )
 
     return f"""Assess the likely phenotype of knocking out {symbol} in NCBI TaxID {taxid}. {alias_text}
@@ -172,32 +172,23 @@ class LocalLlmPredictor:
         ).rstrip("/")
         self.timeout = timeout or float(os.getenv("KSITES_LLM_TIMEOUT", "300"))
         self.session = session or requests
-        self.retriever = retriever
-        self.literature_miner = LiteratureMiner() if retriever is None else None
+        self.retriever = retriever or BiologicalRetriever()
+        self.context_token_budget = int(os.getenv(
+            "KSITES_RAG_CONTEXT_TOKENS",
+            "24000" if mode == "fast" else "30000",
+        ))
 
     def _retrieve(self, gene_symbol: str, organism_taxid: str, include_compensatory: bool,
                   aliases: List[str]) -> List[Dict]:
-        if self.retriever is not None:
-            records = self.retriever.retrieve(
-                gene_symbol=gene_symbol,
-                organism_taxid=organism_taxid,
-                include_compensatory=include_compensatory,
-                aliases=aliases,
-            )
-            return [_publication_dict(record) if isinstance(record, LiteratureRecord) else dict(record)
-                    for record in records]
-
-        search_types = ["knockout", "phenotype", "viability", "mouse_knockout"]
-        if include_compensatory:
-            search_types.append("compensatory")
-        publications = {}
-        for search_type in search_types:
-            try:
-                for publication in self.literature_miner.search_pubmed(gene_symbol, search_type, retmax=20):
-                    publications[publication.pmid] = _publication_dict(publication)
-            except Exception as error:
-                logger.warning("PubMed search failed for %s (%s): %s", gene_symbol, search_type, error)
-        return list(publications.values())
+        records = self.retriever.retrieve(
+            gene_symbol=gene_symbol,
+            organism_taxid=organism_taxid,
+            include_compensatory=include_compensatory,
+            aliases=aliases,
+            context_token_budget=self.context_token_budget,
+        )
+        return [_publication_dict(record) if isinstance(record, LiteratureRecord) else dict(record)
+                for record in records]
 
     def _call_llm(self, prompt: str) -> Dict:
         headers = {"Content-Type": "application/json"}
