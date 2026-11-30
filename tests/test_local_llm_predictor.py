@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from k_sites.rag_system.biological_retriever import AbstractCache
 from k_sites.rag_system.llm_predictor import LocalLlmPredictor
 from k_sites.rag_system.literature_context import PhenotypeSeverity, RiskLevel
 
@@ -31,14 +32,17 @@ class Retriever:
 class OpenAiHandler(BaseHTTPRequestHandler):
     payload = {}
     requests = []
+    status_codes = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         type(self).requests.append({"path": self.path, "body": body, "headers": dict(self.headers)})
-        response = json.dumps({
+        status = type(self).status_codes.pop(0) if type(self).status_codes else 200
+        payload = {"error": "model unavailable"} if status != 200 else {
             "choices": [{"message": {"content": json.dumps(type(self).payload)}}]
-        }).encode()
-        self.send_response(200)
+        }
+        response = json.dumps(payload).encode()
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(response)))
         self.end_headers()
@@ -51,6 +55,7 @@ class OpenAiHandler(BaseHTTPRequestHandler):
 @pytest.fixture
 def llm_server():
     OpenAiHandler.requests = []
+    OpenAiHandler.status_codes = []
     OpenAiHandler.payload = {
         "severity": "LETHAL",
         "risk_level": "LOW",
@@ -163,6 +168,56 @@ def test_no_publications_do_not_call_the_model(llm_server):
 
     assert result.severity == PhenotypeSeverity.UNKNOWN
     assert requests == []
+
+
+def test_completed_prediction_is_cached_with_enums_and_metadata(llm_server, tmp_path):
+    base_url, requests = llm_server
+    retriever = Retriever()
+    predictor = LocalLlmPredictor(
+        retriever=retriever, base_url=base_url, cache=AbstractCache(tmp_path)
+    )
+
+    first = predictor.predict_phenotype("Example1")
+    second = predictor.predict_phenotype("Example1")
+
+    assert first.severity == second.severity == PhenotypeSeverity.LETHAL
+    assert second.risk_level == RiskLevel.CRITICAL
+    assert second.paper_evidence[0]["quote_verified"] is True
+    assert len(requests) == 1
+    assert len(retriever.calls) == 1
+
+
+def test_in_depth_failure_degrades_to_fast_model(llm_server, monkeypatch):
+    base_url, requests = llm_server
+    monkeypatch.setenv("KSITES_DEEP_MODEL", "test-deep-model")
+    monkeypatch.setenv("KSITES_FAST_MODEL", "test-fast-model")
+    OpenAiHandler.status_codes = [500]
+    predictor = LocalLlmPredictor(mode="in_depth", retriever=Retriever(), base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1")
+
+    assert result.severity == PhenotypeSeverity.LETHAL
+    assert result.model == "test-fast-model"
+    assert result.degraded_from == "test-deep-model"
+    assert "used the fast model instead" in result.degradation_reason
+    assert [request["body"]["model"] for request in requests] == ["test-deep-model", "test-fast-model"]
+
+
+def test_failed_prediction_is_not_cached_and_fast_recovery_clears_error(llm_server, tmp_path):
+    base_url, requests = llm_server
+    OpenAiHandler.status_codes = [500]
+    predictor = LocalLlmPredictor(
+        retriever=Retriever(), base_url=base_url, cache=AbstractCache(tmp_path)
+    )
+
+    failed = predictor.predict_phenotype("Example1")
+    recovered = predictor.predict_phenotype("Example1")
+    cached = predictor.predict_phenotype("Example1")
+
+    assert failed.severity == PhenotypeSeverity.UNKNOWN
+    assert recovered.severity == cached.severity == PhenotypeSeverity.LETHAL
+    assert recovered.degradation_reason is None
+    assert len(requests) == 2
 
 
 def test_invalid_mode_is_rejected():

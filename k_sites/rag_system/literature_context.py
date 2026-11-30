@@ -84,6 +84,8 @@ class PhenotypePrediction:
     model: Optional[str] = None
     rag_mode: Optional[str] = None
     retrieval_stats: Dict = field(default_factory=dict)
+    degraded_from: Optional[str] = None
+    degradation_reason: Optional[str] = None
 
 @dataclass
 class LiteratureRecord:

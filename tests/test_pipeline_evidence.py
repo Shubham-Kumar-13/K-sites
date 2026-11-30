@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from k_sites.knockout_evidence import EvidenceProvider
+from k_sites.rag_system.literature_context import PhenotypePrediction, PhenotypeSeverity, RiskLevel
 from k_sites.workflow.pipeline import run_k_sites_pipeline
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "evidence"
@@ -140,6 +141,23 @@ class TestPhenotypePrediction:
         assert results["statistics"]["phenotype_predictions_run"] == 5
         assert results["statistics"]["phenotype_predictions_over_limit"] == 0
         assert results["metadata"]["rag_mode"] == "in_depth"
+
+    def test_degraded_prediction_is_reported_with_rag_progress(self, provider):
+        prediction = PhenotypePrediction(
+            severity=PhenotypeSeverity.MILD, risk_level=RiskLevel.LOW, confidence_score=0.8,
+            predicted_phenotypes=[], supporting_evidence=[], degraded_from="deep-model",
+            degradation_reason="In-depth model failed; used the fast model instead",
+        )
+        predictor = MagicMock()
+        predictor.predict_phenotype.return_value = prediction
+        progress = []
+        with patch("k_sites.rag_system.llm_predictor.LocalLlmPredictor", return_value=predictor):
+            results = run([scored("NOSUCH", 1.0, 0.5)], max_pleiotropy=10, evidence_provider=provider,
+                          rag_mode="in_depth", progress_callback=lambda *args: progress.append(args))
+
+        assert results["statistics"]["phenotype_predictions_degraded"] == 1
+        assert any("fast open model completed" in warning for warning in results["warnings"])
+        assert ("RAG phenotype predictions", 1, 1) in progress
 
 
 class TestWarnings:

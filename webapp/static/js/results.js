@@ -915,6 +915,7 @@ function evidencePanel(gene) {
                 ${item.evidence_sentence ? `<blockquote>${esc(item.evidence_sentence)}</blockquote>` : ''}
             </div>`).join('');
             const reasoning = phenotype.confidence_reasoning ? `<p>${esc(phenotype.confidence_reasoning)}</p>` : '';
+            const degraded = phenotype.degradation_reason ? `<p><strong>Model availability:</strong> ${esc(phenotype.degradation_reason)}</p>` : '';
             const evidenceDetails = evidence.length ? `<details class="ks-mitigation"><summary>Verified RAG citations and quotations (${evidence.length})</summary>${citations}</details>` : '';
             const mode = phenotype.rag_mode === 'in_depth' ? 'In-depth' : 'Fast';
             noDataSection += `
@@ -922,7 +923,7 @@ function evidencePanel(gene) {
                     <span class="ks-ragtag">RAG ${esc(mode)}</span>
                     <strong>AI phenotype prediction from abstracts:</strong> ${esc(sev)} phenotype, confidence ${Number(phenotype.confidence_score || 0).toFixed(2)}.
                     <span style="color:var(--ks-muted);">(<i class="fas fa-info-circle"></i> Literature prediction, not a measurement; measured evidence always takes precedence.)</span>
-                    ${reasoning}${evidenceDetails}
+                    ${degraded}${reasoning}${evidenceDetails}
                 </div>`;
         }
     }

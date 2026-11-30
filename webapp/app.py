@@ -1030,6 +1030,7 @@ def _execute_analysis_job(job_id: str):
                 'Reading GO annotations': (30, 5),
                 'Scoring genes': (35, 25),
                 'Assessing genes': (60, 23),
+                'RAG phenotype predictions': (60, 23),
             }
             last_reported = {'percent': job.progress_percent}
 

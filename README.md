@@ -93,6 +93,7 @@ export KSITES_RAG_CACHE_DIR="/var/cache/k-sites/rag"
 export KSITES_RAG_SEARCH_RETMAX="100"       # papers retrieved per query before deduplication
 export KSITES_RAG_CONTEXT_TOKENS="24000"   # ranked abstracts packed per gene, not a paper-count cap
 export KSITES_RAG_CONFIDENCE_THRESHOLD="0.60"
+export KSITES_RAG_PREDICTION_CACHE_TTL="86400"
 export KSITES_RAG_SEMANTIC_SCHOLAR="true" # optional citation metadata
 ```
 

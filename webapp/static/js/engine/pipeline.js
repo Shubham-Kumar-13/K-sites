@@ -165,6 +165,9 @@ export async function runKSitesPipeline(ctx, opts) {
 
     // Phase 2 (one gene at a time): the phenotype prediction where nothing was measured, then the verdict.
     let predictionsRun = 0;
+    const predictionTotal = lookups.filter(({ geneInfo, evidence, failed }) => !failed
+        && !(geneInfo.pleiotropy_score > maxPleiotropy)
+        && !(evidence && (evidence.has_measured || evidence.estimate))).length;
     let rated = 0;
     for (const lookup of lookups) {
         const { geneInfo, evidence, crossSpecies } = lookup;
@@ -225,6 +228,7 @@ export async function runKSitesPipeline(ctx, opts) {
                     if (error && error.name === 'AbortError') throw error;
                     log(`Failed to predict phenotype for ${symbol}: ${error.message}`);
                 }
+                if (onProgress) onProgress('RAG phenotype predictions', predictionsRun, predictionTotal);
             }
 
             const safety = getSafetyRecommendation({

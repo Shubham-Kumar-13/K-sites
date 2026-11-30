@@ -58,6 +58,7 @@ const PROGRESS_RANGES = {
     'Scoring genes': [30, 30],
     'Assessing genes': [60, 20],
     'Rating genes': [80, 10],
+    'RAG phenotype predictions': [80, 10],
 };
 
 export class LocalBackend {

@@ -332,7 +332,10 @@ ANALYTICAL_TERMS = {
             Always inspect the cited papers before designing an experiment.</p>
 
             <p><strong>Availability:</strong> RAG requires the analysis server. Browser-only static analysis does not
-            silently substitute MiniLM or a hosted commercial provider.</p>
+            silently substitute MiniLM or a hosted commercial provider. If the In-depth model fails, K-Sites retries
+            with the Fast model and labels the downgrade; if both fail, the result is UNKNOWN. Completed predictions
+            are cached, but inference failures are not. Job progress reports the current RAG gene and total eligible
+            genes so long runs can be followed.</p>
 
             <h6>Severity Categories:</h6>
             <div class="table-responsive">

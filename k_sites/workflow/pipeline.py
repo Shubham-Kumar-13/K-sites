@@ -231,6 +231,7 @@ def run_k_sites_pipeline(
         predictions_skipped = 0
         predictions_run = 0
         predictions_failed = 0
+        predictions_degraded = 0
         excluded_genes = []
         rag_mode = rag_mode or ("fast" if predict_phenotypes else "off")
         if rag_mode not in ("off", "fast", "in_depth"):
@@ -245,6 +246,21 @@ def run_k_sites_pipeline(
                 logger.info("Initialized %s open-LLM phenotype predictor", rag_mode)
             return phenotype_predictor
 
+        evidence_cache = {}
+        prediction_total = 0
+        if predict_phenotypes:
+            for gene_info in scored_genes:
+                if gene_info["pleiotropy_score"] > max_pleiotropy:
+                    continue
+                symbol = gene_info.get("symbol", "unknown")
+                try:
+                    evidence = assess_gene(provider, taxid, symbol, context) if (provider is not None or evidence_expected) else None
+                    evidence_cache[id(gene_info)] = evidence
+                    if not (evidence and (evidence["has_measured"] or evidence.get("estimate"))):
+                        prediction_total += 1
+                except Exception:
+                    logger.debug("Could not pre-check measured evidence for %s", symbol, exc_info=True)
+
         for i, gene_info in enumerate(scored_genes):
             _check_cancelled()
             gene_symbol = gene_info.get("symbol", "unknown")
@@ -257,7 +273,9 @@ def run_k_sites_pipeline(
 
                 # b. Skip if score exceeds threshold (before any further lookups); the gene stays on the
                 # "not shown" list with the measured knockout result, so nothing disappears silently
-                evidence = assess_gene(provider, taxid, gene_symbol, context) if (provider is not None or evidence_expected) else None
+                evidence = evidence_cache.get(id(gene_info))
+                if evidence is None:
+                    evidence = assess_gene(provider, taxid, gene_symbol, context) if (provider is not None or evidence_expected) else None
                 if pleiotropy_score > max_pleiotropy:
                     logger.info(f"Skipping {gene_symbol} (pleiotropy score {pleiotropy_score} > {max_pleiotropy})")
                     excluded_genes.append({
@@ -302,6 +320,12 @@ def run_k_sites_pipeline(
                     except Exception as e:
                         predictions_failed += 1
                         logger.warning(f"Failed to predict phenotype for {gene_symbol}: {str(e)}")
+                    if phenotype_prediction and phenotype_prediction.degradation_reason:
+                        if phenotype_prediction.severity.value == "UNKNOWN":
+                            predictions_failed += 1
+                        else:
+                            predictions_degraded += 1
+                    _progress("RAG phenotype predictions", predictions_run, prediction_total)
 
                 # e. Generate comprehensive safety recommendation using the safety recommender
                 from k_sites.workflow.safety_recommender import SafetyRecommender, get_safety_recommendation
@@ -362,6 +386,10 @@ def run_k_sites_pipeline(
         
         _progress("Assessing genes", len(scored_genes), len(scored_genes))
 
+        if predictions_degraded:
+            warnings.append(
+                f"The in-depth model was unavailable for {predictions_degraded} gene(s); the fast open model completed those predictions."
+            )
         if predictions_failed:
             warnings.append(
                 f"Literature prediction failed for {predictions_failed} gene(s); those genes were rated without it."
@@ -385,6 +413,7 @@ def run_k_sites_pipeline(
             "phenotype_predictions_skipped": predictions_skipped,
             "phenotype_predictions_run": predictions_run,
             "phenotype_predictions_failed": predictions_failed,
+            "phenotype_predictions_degraded": predictions_degraded,
             "phenotype_predictions_over_limit": 0,
             "avg_pleiotropy": 0.0,
             "most_specific_gene": None,
