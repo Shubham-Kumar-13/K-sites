@@ -80,9 +80,10 @@ export NCBI_API_KEY="your_ncbi_api_key"
 RAG uses an OpenAI-compatible model server on the backend; website users never supply model API keys:
 
 ```bash
-export KSITES_LLM_BASE_URL="http://127.0.0.1:8000/v1"
-export KSITES_FAST_MODEL="meta-llama/Meta-Llama-3.1-8B-Instruct"
-export KSITES_DEEP_MODEL="Qwen/Qwen2.5-32B-Instruct"
+export KSITES_FAST_LLM_BASE_URL="http://127.0.0.1:8000/v1"
+export KSITES_DEEP_LLM_BASE_URL="http://127.0.0.1:8001/v1"
+export KSITES_FAST_MODEL="hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4"
+export KSITES_DEEP_MODEL="Qwen/Qwen2.5-32B-Instruct-AWQ"
 ```
 
 Literature retrieval uses `ncbi/MedCPT-Query-Encoder`, `ncbi/MedCPT-Article-Encoder` and

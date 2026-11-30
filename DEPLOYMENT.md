@@ -1,16 +1,20 @@
-# Hosting K-Sites for the lab (free, GitHub Pages only)
+# Hosting K-Sites
 
-The website runs the **whole analysis inside each visitor's browser**. GitHub Pages only hands out
-the page; the browser itself queries QuickGO, UniProt, NCBI and PubMed, reads the knockout data files
-that are published next to the pages, scores the genes, and (optionally) predicts phenotypes with a small
-language model downloaded once (about 90 MB). There is no server to pay for, sign in to, or keep awake.
+The current live site uses **GitHub Pages for the static frontend and a Flask analysis backend**.
+The backend queries biological databases, stores jobs, and serves the optional open-model RAG
+workflow. Set the repository variable `BACKEND_URL` to that backend's public HTTPS address; the
+Pages workflow requires it. RAG model endpoints remain private loopback services on the backend
+server. See [deploy/RAG_SERVER.md](deploy/RAG_SERVER.md) for the A6000/vLLM setup.
 
 ```
-GitHub Pages (static files) ──► your browser ──► QuickGO · UniProt · NCBI · PubMed
-        │                            ▲
-        ├─ kegg-data/      pathway counts (KEGG)
-        └─ evidence-data/  measured knockout evidence (MGI, IMPC, DepMap, gnomAD, GTEx, SGD, ZFIN, FlyBase, WormBase, Alliance, Ensembl)
+GitHub Pages ──► visitor's browser ──► Flask API ──► QuickGO · UniProt · NCBI · PubMed
+                                      │             measured knockout evidence
+                                      └─► private vLLM Fast :8000 / In-depth :8001
 ```
+
+A browser-only build remains available with `python tools/build_static_site.py --out site`.
+It keeps jobs in IndexedDB and performs annotation/evidence analysis locally, but **RAG is not
+available in browser-only mode**. It never substitutes MiniLM or asks for a commercial AI key.
 
 What this means in practice:
 
@@ -25,11 +29,11 @@ What this means in practice:
   computed at build time from the human ortholog's DepMap, gnomAD and GTEx data by a small model that is tested on
   genes with known outcomes (cross-validated AUC 0.84, see `VALIDATION.md`). It is stored in the data files (field `pl`),
   so nothing is computed in the browser.
-- **Phenotype prediction** is an experimental fallback for genes without a measured result or an estimate. It downloads the
-  model on first use (about 90 MB, cached afterwards) and then runs on the visitor's computer. It is a
-  literature keyword heuristic, not a trained predictor: on a random sample of 60 mouse genes it recognised
-  7 of 30 lethal genes and wrongly flagged 4 of 30 viable ones (see `VALIDATION.md`). When every gene of a
-  run has a measured result or an estimate, the model is never downloaded.
+- **Phenotype prediction** is an experimental server-side fallback for every gene without a measured result or an
+  estimate. Fast uses Llama 3.1 8B Instruct AWQ INT4; In-depth uses Qwen 2.5 32B Instruct AWQ. MedCPT ranks
+  PubMed/Europe PMC abstracts, and a non-UNKNOWN verdict needs a direct, verified abstract quotation. There is
+  no 25-gene cap and no user API key. Real-model accuracy must be measured with `tools/evaluate_rag_phenotype.py`
+  before making benchmark claims.
 - **KEGG pathway counts** come from data files built by the workflow (`kegg-data/`), refreshed monthly.
   data is free for academic use; the attribution is kept on the site.
 
@@ -99,7 +103,7 @@ lists are in `tools/data/gold/`. When the check fails, nothing is deployed and t
 | Organism list is empty | `kegg-data/organisms.json` was not built; run `tools/build_kegg_data.py` |
 | Every gene says "Not verified" | `evidence-data/` is missing or unreadable; run `tools/build_evidence_data.py` (the results page says so in a warning) |
 | "Only X% of annotations were read" warning | The 2000-annotation safety limit was hit for a very large GO term |
-| Phenotype model does not load | Needs access to `cdn.jsdelivr.net` and `huggingface.co`; try another network |
+| RAG is unavailable or degraded | Check both private `/v1/models` endpoints, vLLM logs, Hugging Face access and GPU memory; In-depth can fall back to Fast |
 | Job "paused" after closing the tab | Open the results page again to resume it |
 
 

@@ -82,10 +82,12 @@ K-Sites is a non-pleiotropic gene-selection platform that uses GO term analysis,
 - `filter_engine.py`: Gene filtering based on integrated metrics
 
 ### `k_sites/rag_system/` (Knowledge Layer)
-- `pubmed_miner.py`: PubMed literature mining
-- `uniprot_client.py`: UniProt data integration
-- `kegg_literature_miner.py`: KEGG-specific literature context
-- `context_analyzer.py`: Combined literature and pathway context extraction
+- `biological_retriever.py`: NCBI rate limiting, aliases, organism-aware queries, Europe PMC fallback,
+  abstract caching, MedCPT embedding ranking, cross-encoder reranking, and context-budget packing
+- `llm_predictor.py`: OpenAI-compatible Fast/In-depth inference, strict evidence schema, quotation
+  verification, confidence gating, prediction caching, and model-failure degradation
+- `literature_context.py`: Shared literature/prediction types and the retired MiniLM predictor retained
+  only for backwards comparison and benchmarks
 
 ### `k_sites/workflow/` (Orchestration Layer)
 - `pipeline.py`: Main workflow orchestration with GO integration
@@ -108,7 +110,9 @@ K-Sites is a non-pleiotropic gene-selection platform that uses GO term analysis,
    - Evidence-quality filtering
    - Composite ranking by specificity, evidence, literature support, and conservation
 4. **Measured Knockout Evidence**: Cross-species knockout viability and cell-line essentiality are assessed per gene
-5. **Optional Phenotype Prediction**: RAG-based literature mining predicts phenotypes only for genes without measured evidence
+5. **Optional Phenotype Prediction**: for every gene without measured evidence or an estimate, MedCPT-ranked
+   literature is read by the selected server-side open model. Verified quotations and the confidence gate precede
+   any safety-level change; measured evidence always wins
 6. **Report Generation**: HTML/CSV reports with safety recommendations and supporting evidence
 
 ## Technology Stack
@@ -124,6 +128,8 @@ K-Sites is a non-pleiotropic gene-selection platform that uses GO term analysis,
 
 - **KEGG Pathway Mapping**: API and local mapping files provide pathway annotations used for pleiotropy context.
 - **Measured Knockout Evidence**: Model-organism databases (MGI, IMPC, SGD, ZFIN, FlyBase, WormBase) and DepMap are integrated via the evidence provider.
+- **Open-model serving**: Flask calls private OpenAI-compatible vLLM endpoints (Fast :8000, In-depth :8001);
+  website users never supply model or NCBI keys. See `deploy/RAG_SERVER.md`.
 
 ## Deployment Considerations
 

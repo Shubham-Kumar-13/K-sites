@@ -137,7 +137,7 @@ class TestJobs:
         with hosted.app.app_context():
             job = hosted.AnalysisJob.query.get(body["job_id"])
             assert job.selected_rag_mode() == "in_depth"
-            assert job.llm_api_key is None
+            assert not hasattr(job, "llm_api_key")
 
     def test_invalid_rag_mode_is_rejected_before_starting(self, client):
         response = client.post("/api/analyze/start", headers=AUTH, json={

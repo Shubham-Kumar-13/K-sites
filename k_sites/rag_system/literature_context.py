@@ -86,6 +86,7 @@ class PhenotypePrediction:
     retrieval_stats: Dict = field(default_factory=dict)
     degraded_from: Optional[str] = None
     degradation_reason: Optional[str] = None
+    inference_failed: bool = False
 
 @dataclass
 class LiteratureRecord:

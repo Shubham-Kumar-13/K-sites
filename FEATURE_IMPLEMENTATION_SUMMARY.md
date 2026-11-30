@@ -1,5 +1,9 @@
 # K-Sites Feature Implementation Summary
 
+> Historical document. Its MiniLM/FAISS phenotype-prediction sections describe the retired
+> implementation. The current RAG architecture is in `ARCHITECTURE.md`, `README.md`, and
+> `deploy/RAG_SERVER.md`; MiniLM is retained only as a benchmark baseline.
+
 ## Overview
 K-Sites is a non-pleiotropic gene-selection platform that helps scientists choose safe genes for knockout studies.
 

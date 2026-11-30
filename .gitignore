@@ -159,6 +159,7 @@ ngrok.exe
 ngrok.zip
 ngrok.log
 webapp/results/
+deploy/rag.env
 evidence-data/
 kegg-data/
 

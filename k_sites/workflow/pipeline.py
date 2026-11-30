@@ -320,11 +320,10 @@ def run_k_sites_pipeline(
                     except Exception as e:
                         predictions_failed += 1
                         logger.warning(f"Failed to predict phenotype for {gene_symbol}: {str(e)}")
-                    if phenotype_prediction and phenotype_prediction.degradation_reason:
-                        if phenotype_prediction.severity.value == "UNKNOWN":
-                            predictions_failed += 1
-                        else:
-                            predictions_degraded += 1
+                    if phenotype_prediction and phenotype_prediction.inference_failed:
+                        predictions_failed += 1
+                    elif phenotype_prediction and phenotype_prediction.degradation_reason:
+                        predictions_degraded += 1
                     _progress("RAG phenotype predictions", predictions_run, prediction_total)
 
                 # e. Generate comprehensive safety recommendation using the safety recommender

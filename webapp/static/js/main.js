@@ -76,6 +76,9 @@ function applyRerunParameters() {
     const ragMode = params.get('rag_mode') || (predictPhenotypes ? 'fast' : 'off');
     const ragModeInput = document.querySelector(`input[name="rag_mode"][value="${ragMode}"]`);
     if (ragModeInput) ragModeInput.checked = true;
+    document.querySelectorAll('[data-rag-mode]').forEach(card => {
+        card.classList.toggle('selected', card.dataset.ragMode === ragMode);
+    });
     const ragCheckbox = document.getElementById('predict_phenotypes');
     if (ragCheckbox && ragCheckbox.checked !== predictPhenotypes) {
         ragCheckbox.checked = predictPhenotypes;

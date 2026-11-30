@@ -163,8 +163,6 @@ class AnalysisJob(db.Model):
     knockout_context = db.Column(db.String(20), default='auto')   # auto, cells or organism
     selected_databases = db.Column(db.Text)
     rag_mode = db.Column(db.String(20), default='off')
-    llm_provider = db.Column(db.String(50))
-    llm_api_key = db.Column(db.String(500))
     
     # Results
     total_genes_found = db.Column(db.Integer)
@@ -222,11 +220,8 @@ with app.app_context():
             if 'rag_mode' not in column_names:
                 db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN rag_mode VARCHAR(20) DEFAULT 'off'"))
                 db.session.commit()
-            if 'llm_provider' not in column_names:
-                db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN llm_provider VARCHAR(50)"))
-                db.session.commit()
-            if 'llm_api_key' not in column_names:
-                db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN llm_api_key VARCHAR(500)"))
+            if 'llm_api_key' in column_names:
+                db.session.execute(db.text("UPDATE analysis_jobs SET llm_api_key = NULL"))
                 db.session.commit()
             if 'cancel_requested' not in column_names:
                 db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN cancel_requested BOOLEAN DEFAULT FALSE"))
@@ -240,7 +235,6 @@ with app.app_context():
             stale.status = 'failed'
             stale.current_step = 'Failed'
             stale.error_message = 'The server restarted while this job was running. Please submit it again.'
-            stale.llm_api_key = None  # clear temporary keys left by a crash/restart
         if interrupted:
             db.session.commit()
     except Exception as startup_error:  # a fresh database may not have every column yet
@@ -1114,7 +1108,6 @@ def _execute_analysis_job(job_id: str):
             job.progress_percent = 100
             job.genes_processed = len(pipeline_output.get('genes', []))
             job.results_path = str(job_results_dir)
-            job.llm_api_key = None  # clear temporary key
             db.session.commit()
             
             logger.info(f"Analysis job {job_id} completed successfully")
@@ -1125,7 +1118,6 @@ def _execute_analysis_job(job_id: str):
             job.current_step = 'Cancelled'
             job.error_message = 'Analysis cancelled by user.'
             job.progress_percent = 0
-            job.llm_api_key = None  # clear temporary key
             db.session.commit()
             # Do not send failure email for user-initiated cancellations.
 
@@ -1134,7 +1126,6 @@ def _execute_analysis_job(job_id: str):
             job.status = 'failed'
             job.current_step = 'Failed'
             job.error_message = str(e)
-            job.llm_api_key = None  # clear temporary key
             db.session.commit()
 
 

@@ -25,7 +25,7 @@ A web interface for K-Sites, a tool that helps scientists pick a safe gene for k
 
 ### 📊 Advanced Analysis Features
 - **Multi-Database Evidence**: GO (QuickGO), UniProt data per gene; PubMed is used only when RAG phenotype prediction is enabled
-- **RAG Phenotype Prediction**: AI-powered literature-based phenotype prediction
+- **RAG Phenotype Prediction**: MedCPT-ranked literature read by server-side open models (Fast 8B or In-depth 32B), with verified citations and no user API key
 - **Smart Gene Limiting**: Real-time gene count validation with suggestions
 
 ### 📈 Enhanced Progress Tracking
@@ -82,7 +82,7 @@ export K_SITES_NCBI_EMAIL="your-email@example.com"
 4. **Set Parameters**:
    - Max genes: 10-50 (lower = faster)
    - Max pleiotropy: 0-10 cutoff on the pleiotropy score (lower = only more specific genes)
-   - Enable RAG prediction (optional, adds ~1 min/gene)
+   - Enable RAG prediction and choose Fast or In-depth (optional; runtime scales with every unmeasured gene)
 5. **Review Gene Count**: See available genes and estimated time
 6. **Start Analysis**: Submit and wait for completion
 7. **View Results**: Interactive dashboard with safety levels for every gene

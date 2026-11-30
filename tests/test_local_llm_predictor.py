@@ -199,8 +199,29 @@ def test_in_depth_failure_degrades_to_fast_model(llm_server, monkeypatch):
     assert result.severity == PhenotypeSeverity.LETHAL
     assert result.model == "test-fast-model"
     assert result.degraded_from == "test-deep-model"
+    assert result.inference_failed is False
     assert "used the fast model instead" in result.degradation_reason
     assert [request["body"]["model"] for request in requests] == ["test-deep-model", "test-fast-model"]
+
+
+def test_unknown_after_successful_fallback_is_cached(llm_server, tmp_path):
+    base_url, requests = llm_server
+    OpenAiHandler.status_codes = [500]
+    OpenAiHandler.payload["severity"] = "UNKNOWN"
+    OpenAiHandler.payload["risk_level"] = "UNKNOWN"
+    OpenAiHandler.payload["confidence_score"] = 0.0
+    OpenAiHandler.payload["paper_evidence"] = []
+    predictor = LocalLlmPredictor(
+        mode="in_depth", retriever=Retriever(), base_url=base_url, cache=AbstractCache(tmp_path)
+    )
+
+    first = predictor.predict_phenotype("Example1")
+    second = predictor.predict_phenotype("Example1")
+
+    assert first.severity == second.severity == PhenotypeSeverity.UNKNOWN
+    assert first.inference_failed is False
+    assert first.degraded_from is not None
+    assert len(requests) == 2
 
 
 def test_failed_prediction_is_not_cached_and_fast_recovery_clears_error(llm_server, tmp_path):
@@ -215,6 +236,7 @@ def test_failed_prediction_is_not_cached_and_fast_recovery_clears_error(llm_serv
     cached = predictor.predict_phenotype("Example1")
 
     assert failed.severity == PhenotypeSeverity.UNKNOWN
+    assert failed.inference_failed is True
     assert recovered.severity == cached.severity == PhenotypeSeverity.LETHAL
     assert recovered.degradation_reason is None
     assert len(requests) == 2

@@ -399,7 +399,10 @@ class CrossEncoderReranker:
                 from sentence_transformers import CrossEncoder
             except ImportError as error:
                 raise RuntimeError("MedCPT reranking requires sentence-transformers") from error
-            self._model = CrossEncoder(self.model_name)
+            self._model = CrossEncoder(
+                self.model_name,
+                device=os.getenv("KSITES_RAG_RERANK_DEVICE") or None,
+            )
         head = documents[:self.candidate_count]
         tail = documents[self.candidate_count:]
         pairs = [[query, f"{document.title} {document.abstract}"] for document in head]
@@ -409,7 +412,7 @@ class CrossEncoderReranker:
 
 
 def estimate_tokens(text: str) -> int:
-    return max(1, math.ceil(len(text or "") / 4))
+    return max(1, math.ceil(len(text or "") / 3))
 
 
 def pack_publications(publications: List[LiteratureRecord], context_token_budget: int) -> List[LiteratureRecord]:
@@ -426,7 +429,7 @@ def pack_publications(publications: List[LiteratureRecord], context_token_budget
             continue
         available = remaining - fixed_cost
         if available >= 300:
-            abstract = publication.abstract[:available * 4].rsplit(" ", 1)[0] + " [truncated for context budget]"
+            abstract = publication.abstract[:available * 3].rsplit(" ", 1)[0] + " [truncated for context budget]"
             packed.append(replace(publication, abstract=abstract))
         break
     return packed

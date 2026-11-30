@@ -112,11 +112,13 @@ def _prediction_to_cache(prediction: PhenotypePrediction) -> Dict:
         "retrieval_stats": prediction.retrieval_stats,
         "degraded_from": prediction.degraded_from,
         "degradation_reason": prediction.degradation_reason,
+        "inference_failed": prediction.inference_failed,
     }
 
 
 def _prediction_from_cache(payload: Dict) -> PhenotypePrediction:
     values = dict(payload)
+    values.setdefault("inference_failed", False)
     values["severity"] = PhenotypeSeverity(values["severity"])
     values["risk_level"] = RiskLevel(values["risk_level"])
     return PhenotypePrediction(**values)
@@ -281,7 +283,7 @@ Severity: LETHAL = death/non-viability; SEVERE = major viable defects; MODERATE 
 
 {examples}
 Abstracts:
-{chr(10).join(abstract_list)}"""
+{(chr(10) * 2).join(abstract_list)}"""
 
 
 class LocalLlmPredictor:
@@ -329,11 +331,12 @@ class LocalLlmPredictor:
             self.cache = self.retriever.cache
         self.cache_ttl = int(os.getenv("KSITES_RAG_PREDICTION_CACHE_TTL", "86400"))
         self.context_token_budget = int(os.getenv(
-            "KSITES_RAG_CONTEXT_TOKENS", "24000" if mode == "fast" else "30000"
+            "KSITES_RAG_CONTEXT_TOKENS", "24000" if mode == "fast" else "26000"
         ))
         self.active_model = self.model
         self.degraded_from = None
         self.degradation_reason = None
+        self.inference_failed = False
 
     def _retrieve(self, gene_symbol: str, organism_taxid: str, include_compensatory: bool,
                   aliases: List[str], biological_context: Optional[str]) -> List[Dict]:
@@ -395,6 +398,7 @@ class LocalLlmPredictor:
         prediction.retrieval_stats = dict(getattr(self.retriever, "last_stats", {}) or {})
         prediction.degraded_from = self.degraded_from
         prediction.degradation_reason = self.degradation_reason
+        prediction.inference_failed = self.inference_failed
         return prediction
 
     def _cache_key(self, gene_symbol: str, organism_taxid: str, include_compensatory: bool,
@@ -426,6 +430,7 @@ class LocalLlmPredictor:
             if self.mode != "in_depth" or self.active_model != self.model:
                 self.degraded_from = self.degraded_from or self.model
                 self.degradation_reason = f"Model inference failed: {error}"
+                self.inference_failed = True
                 return self._with_metadata(_unknown_prediction(self.degradation_reason))
             self.degraded_from = self.model
             self.degradation_reason = f"In-depth model failed ({error}); used the fast model instead"
@@ -436,7 +441,9 @@ class LocalLlmPredictor:
                 raw = self._call_llm(prompt)
             except Exception as fallback_error:
                 self.degradation_reason += f"; fast model also failed ({fallback_error})"
+                self.inference_failed = True
                 return self._with_metadata(_unknown_prediction(self.degradation_reason))
+        self.inference_failed = False
         if self.mode == "fast" and self.active_model == self.model:
             self.degraded_from = None
             self.degradation_reason = None
@@ -452,6 +459,10 @@ class LocalLlmPredictor:
         aliases: Optional[List[str]] = None,
         biological_context: Optional[str] = None,
     ) -> PhenotypePrediction:
+        self.inference_failed = False
+        if self.mode == "fast":
+            self.degraded_from = None
+            self.degradation_reason = None
         cache_key = self._cache_key(
             gene_symbol, organism_taxid, include_compensatory, aliases or [], biological_context
         )
@@ -473,7 +484,7 @@ class LocalLlmPredictor:
             prediction = self._reason_from_publications(
                 gene_symbol, organism_taxid, aliases or [], publications, biological_context
             )
-        if self.cache and not (prediction.degradation_reason and prediction.severity == PhenotypeSeverity.UNKNOWN):
+        if self.cache and not prediction.inference_failed:
             cache_key = self._cache_key(
                 gene_symbol, organism_taxid, include_compensatory, aliases or [], biological_context
             )
