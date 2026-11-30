@@ -33,6 +33,8 @@ export function enumText(value) {
     return /^(RiskLevel|PhenotypeSeverity)\./.test(text) ? text.split('.').pop() : text;
 }
 
+export const RAG_CONFIDENCE_THRESHOLD = 0.60;
+
 const fixed1 = (n) => Number(n).toFixed(1);
 const fixed2 = (n) => Number(n).toFixed(2);
 
@@ -520,6 +522,12 @@ export function getSafetyRecommendation({ symbol, pleiotropyScore, phenotypePred
         phenotypeConfidence = phenotypePrediction.confidence_score ?? 0.0;
         lethalityStage = phenotypePrediction.lethality_stage ?? null;
         compensatory = phenotypePrediction.compensatory_mechanisms || [];
+        if (phenotypeConfidence < RAG_CONFIDENCE_THRESHOLD) {
+            phenotypeSeverity = 'UNKNOWN';
+            phenotypeRisk = 'UNKNOWN';
+            phenotypeConfidence = 0.0;
+            lethalityStage = null;
+        }
     }
 
     const hasCrossSpecies = !!crossSpecies && Object.keys(crossSpecies).length > 0;

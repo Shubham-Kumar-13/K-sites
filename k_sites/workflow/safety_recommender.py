@@ -7,11 +7,17 @@ and literature support.
 """
 
 import logging
+import os
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from enum import Enum
 
 logger = logging.getLogger(__name__)
+
+try:
+    RAG_CONFIDENCE_THRESHOLD = float(os.getenv("KSITES_RAG_CONFIDENCE_THRESHOLD", "0.60"))
+except ValueError:
+    RAG_CONFIDENCE_THRESHOLD = 0.60
 
 
 class SafetyLevel(Enum):
@@ -144,6 +150,11 @@ class SafetyRecommender:
             phenotype_confidence = phenotype_prediction.get("confidence_score", 0.0)
             lethality_stage = phenotype_prediction.get("lethality_stage")
             compensatory_mechanisms = phenotype_prediction.get("compensatory_mechanisms", [])
+            if phenotype_confidence < RAG_CONFIDENCE_THRESHOLD:
+                phenotype_severity = "UNKNOWN"
+                phenotype_risk = "UNKNOWN"
+                phenotype_confidence = 0.0
+                lethality_stage = None
 
         # Analyze conservation
         conservation_score = cross_species_validation.get("conservation_score", 0.0) if cross_species_validation else 0.0

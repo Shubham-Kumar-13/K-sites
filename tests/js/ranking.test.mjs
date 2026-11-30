@@ -59,9 +59,9 @@ test('final ranking uses safety, then evidence reliability, then composite', () 
 });
 
 test('UNKNOWN RAG results stay none and predictions receive no evidence-ranking advantage', async () => {
-    const prediction = async (severity, risk) => getSafetyRecommendation({
+    const prediction = async (severity, risk, confidence = 0.8) => getSafetyRecommendation({
         symbol: 'G', pleiotropyScore: 1,
-        phenotypePrediction: { severity, risk_level: risk, confidence_score: 0.1, predicted_phenotypes: [], supporting_evidence: [] },
+        phenotypePrediction: { severity, risk_level: risk, confidence_score: confidence, predicted_phenotypes: [], supporting_evidence: [] },
         knockoutEvidence: await assessGene(null, '9606', 'G'),
     });
     const unknown = await prediction('UNKNOWN', 'UNKNOWN');
@@ -75,4 +75,7 @@ test('UNKNOWN RAG results stay none and predictions receive no evidence-ranking 
     assert.equal(mild.evidence_basis, 'predicted');
     assert.equal(compareGeneRankings(entry(unknown), entry(mild)), 0);
     assert.equal((await prediction('MILD', 'UNKNOWN')).evidence_basis, 'predicted');
+    const lowConfidence = await prediction('LETHAL', 'CRITICAL', 0.1);
+    assert.equal(lowConfidence.evidence_basis, 'none');
+    assert.equal(lowConfidence.safety_level, 'CAUTION');
 });

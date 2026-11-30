@@ -38,6 +38,15 @@ class TestPhenotypeReachesTheVerdict:
         assert result.primary_recommendation.value == "Conditional Knockout (Cre-Lox)"
         assert any("critical risk phenotype" in c for c in result.concerns)
 
+    def test_low_confidence_critical_prediction_cannot_escalate_the_verdict(self):
+        p = prediction(PhenotypeSeverity.LETHAL, RiskLevel.CRITICAL, 0.2, "Embryonic")
+
+        result = get_safety_recommendation("ESSENTIAL", 1.0, p.__dict__, {"conservation_score": 0.9}, 0.9)
+
+        assert result.safety_level.value == "SAFE"
+        assert result.evidence_basis == "none"
+        assert not any("critical risk phenotype" in concern for concern in result.concerns)
+
     def test_lethal_and_very_pleiotropic_gene_is_avoided(self):
         p = prediction(PhenotypeSeverity.LETHAL, RiskLevel.CRITICAL, 0.9)
 

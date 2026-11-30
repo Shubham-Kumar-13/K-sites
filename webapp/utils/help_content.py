@@ -325,8 +325,11 @@ ANALYTICAL_TERMS = {
 
             <p><strong>Evidence discipline:</strong> the model is instructed to distinguish knockout from knockdown,
             the selected organism from ortholog evidence, and direct gene loss from drug inhibition or synthetic
-            lethality. A non-UNKNOWN call must cite PMIDs from the retrieved set; unsupported or malformed calls are
-            treated as UNKNOWN. Always inspect the cited papers before designing an experiment.</p>
+            lethality. A non-UNKNOWN call must include a direct evidence row and an exact consecutive quotation
+            verified against the retrieved abstract; fabricated PMIDs and paraphrased quotations are rejected.
+            Ortholog-only and conflicting evidence reduce the confidence ceiling. Calls below the configured
+            confidence threshold (initially 0.60) are treated as UNKNOWN and cannot escalate the safety verdict.
+            Always inspect the cited papers before designing an experiment.</p>
 
             <p><strong>Availability:</strong> RAG requires the analysis server. Browser-only static analysis does not
             silently substitute MiniLM or a hosted commercial provider.</p>

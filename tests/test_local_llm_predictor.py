@@ -59,6 +59,12 @@ def llm_server():
         "lethality_stage": "Embryonic",
         "compensatory_mechanisms": [],
         "supporting_pmids": ["12345"],
+        "paper_evidence": [{
+            "pmid": "12345", "direct": True, "gene_match": "same_gene",
+            "organism_match": "requested", "intervention": "null_mutation", "outcome": "lethal",
+            "evidence_sentence": "Example1 null homozygotes died before birth; heterozygotes were viable.",
+            "note": "Direct homozygous null result.",
+        }],
         "reasoning": "The null homozygotes died before birth.",
     }
     server = ThreadingHTTPServer(("127.0.0.1", 0), OpenAiHandler)
@@ -76,18 +82,26 @@ def test_fast_mode_calls_real_openai_compatible_endpoint(llm_server, monkeypatch
     retriever = Retriever()
     predictor = LocalLlmPredictor(mode="fast", retriever=retriever, base_url=base_url)
 
-    result = predictor.predict_phenotype("Example1", "10090", aliases=["example protein"])
+    result = predictor.predict_phenotype(
+        "Example1", "10090", aliases=["example protein"], biological_context="DNA repair"
+    )
 
     assert result.severity == PhenotypeSeverity.LETHAL
     assert result.risk_level == RiskLevel.CRITICAL
     assert result.confidence_score == 0.87
     assert result.supporting_evidence[0]["pmid"] == "12345"
+    assert result.paper_evidence[0]["quote_verified"] is True
+    assert result.model == "test-fast-model"
+    assert result.rag_mode == "fast"
     assert requests[0]["path"] == "/v1/chat/completions"
     assert requests[0]["body"]["model"] == "test-fast-model"
     assert requests[0]["body"]["temperature"] == 0.0
+    assert requests[0]["body"]["response_format"]["type"] == "json_schema"
     assert "PMID 12345" in requests[0]["body"]["messages"][1]["content"]
+    assert "Research process context: DNA repair" in requests[0]["body"]["messages"][1]["content"]
     assert "Authorization" not in requests[0]["headers"]
     assert retriever.calls[0]["organism_taxid"] == "10090"
+    assert retriever.calls[0]["biological_context"] == "DNA repair"
 
 
 def test_in_depth_mode_uses_deep_model(llm_server, monkeypatch):
@@ -103,6 +117,7 @@ def test_in_depth_mode_uses_deep_model(llm_server, monkeypatch):
 def test_uncited_or_fabricated_severity_is_rejected(llm_server):
     base_url, requests = llm_server
     OpenAiHandler.payload["supporting_pmids"] = ["not-retrieved"]
+    OpenAiHandler.payload["paper_evidence"] = []
     predictor = LocalLlmPredictor(retriever=Retriever(), base_url=base_url)
 
     result = predictor.predict_phenotype("Example1")
@@ -111,7 +126,33 @@ def test_uncited_or_fabricated_severity_is_rejected(llm_server):
     assert result.risk_level == RiskLevel.UNKNOWN
     assert result.confidence_score == 0.0
     assert result.supporting_evidence == []
-    assert "did not cite" in result.confidence_reasoning
+    assert "verified quotation" in result.confidence_reasoning
+
+
+def test_paraphrased_evidence_is_not_accepted_as_a_quote(llm_server):
+    base_url, _ = llm_server
+    OpenAiHandler.payload["paper_evidence"][0]["evidence_sentence"] = "The embryos died."
+    predictor = LocalLlmPredictor(retriever=Retriever(), base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1")
+
+    assert result.severity == PhenotypeSeverity.UNKNOWN
+    assert result.supporting_evidence == []
+    assert result.paper_evidence[0]["quote_verified"] is False
+
+
+def test_low_confidence_is_unknown_but_citations_remain_visible(llm_server):
+    base_url, _ = llm_server
+    OpenAiHandler.payload["confidence_score"] = 0.4
+    predictor = LocalLlmPredictor(retriever=Retriever(), base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1")
+
+    assert result.severity == PhenotypeSeverity.UNKNOWN
+    assert result.risk_level == RiskLevel.UNKNOWN
+    assert result.confidence_score == 0.0
+    assert result.supporting_evidence[0]["pmid"] == "12345"
+    assert "below the 0.60 evidence threshold" in result.confidence_reasoning
 
 
 def test_no_publications_do_not_call_the_model(llm_server):

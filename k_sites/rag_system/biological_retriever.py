@@ -459,6 +459,7 @@ class BiologicalRetriever:
         include_compensatory: bool = True,
         aliases: Optional[List[str]] = None,
         context_token_budget: Optional[int] = None,
+        biological_context: Optional[str] = None,
     ) -> List[LiteratureRecord]:
         budget = context_token_budget or _env_int("KSITES_RAG_CONTEXT_TOKENS", 24000)
         resolved_aliases = _clean_names("", [*(aliases or []), *self.alias_resolver.resolve(gene_symbol, organism_taxid)])
@@ -466,6 +467,7 @@ class BiologicalRetriever:
         cache_key = json.dumps({
             "gene": gene_symbol.casefold(), "taxid": organism_taxid, "aliases": resolved_aliases,
             "compensatory": include_compensatory, "budget": budget,
+            "biological_context": biological_context or "",
             "query_encoder": os.getenv("KSITES_RAG_QUERY_ENCODER", "ncbi/MedCPT-Query-Encoder"),
             "reranker": os.getenv("KSITES_RAG_RERANKER", "ncbi/MedCPT-Cross-Encoder"),
         }, sort_keys=True)
@@ -508,7 +510,8 @@ class BiologicalRetriever:
         query = (
             f"Direct knockout, deletion, loss-of-function, viability and phenotype evidence for "
             f"{gene_symbol} ({', '.join(builder.names)}) in NCBI TaxID {organism_taxid}. "
-            "Prefer experiments on the named gene and organism; retain clear ortholog and conflicting evidence."
+            "Prefer experiments on the named gene and organism; retain clear ortholog and conflicting evidence. "
+            f"Research process context (not required in the paper): {biological_context or 'not supplied'}."
         )
         if self.ranker is None:
             self.ranker = EmbeddingRanker()

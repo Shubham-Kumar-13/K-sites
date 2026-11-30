@@ -1058,6 +1058,7 @@ def _execute_analysis_job(job_id: str):
                 databases=json.loads(job.selected_databases) if job.selected_databases else None,
                 progress_callback=report_progress,
                 rag_mode=job.selected_rag_mode(),
+                go_term_name=job.go_term_name,
                 is_cancelled=is_job_cancelled,
             )
             pipeline_output['potential_candidates'] = select_potential_candidates(pipeline_output.get('genes', []))

@@ -80,6 +80,10 @@ class PhenotypePrediction:
     lethality_stage: Optional[str] = None
     confidence_reasoning: str = ""
     compensatory_mechanisms: List[str] = field(default_factory=list)
+    paper_evidence: List[Dict] = field(default_factory=list)
+    model: Optional[str] = None
+    rag_mode: Optional[str] = None
+    retrieval_stats: Dict = field(default_factory=dict)
 
 @dataclass
 class LiteratureRecord:

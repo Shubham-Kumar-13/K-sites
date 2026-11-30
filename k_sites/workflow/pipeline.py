@@ -49,6 +49,7 @@ def run_k_sites_pipeline(
     evidence_provider: Any = None,
     use_measured_evidence: bool = True,
     rag_mode: Optional[str] = None,
+    go_term_name: Optional[str] = None,
     is_cancelled: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
     """
@@ -294,7 +295,10 @@ def run_k_sites_pipeline(
                     try:
                         description = gene_info.get("description", "")
                         aliases = [description] if description and not description.startswith(("PMID:", "GO_REF:")) else []
-                        phenotype_prediction = phenotype_predictor.predict_phenotype(gene_symbol, taxid, aliases=aliases)
+                        phenotype_prediction = phenotype_predictor.predict_phenotype(
+                            gene_symbol, taxid, aliases=aliases,
+                            biological_context=go_term_name or go_term,
+                        )
                     except Exception as e:
                         predictions_failed += 1
                         logger.warning(f"Failed to predict phenotype for {gene_symbol}: {str(e)}")

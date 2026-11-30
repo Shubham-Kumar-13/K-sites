@@ -907,11 +907,22 @@ function evidencePanel(gene) {
         const phenotype = gene.phenotype_prediction;
         if (phenotype) {
             const sev = typeof phenotype.severity === 'object' ? phenotype.severity.value : phenotype.severity;
+            const evidence = Array.isArray(phenotype.supporting_evidence) ? phenotype.supporting_evidence : [];
+            const citations = evidence.map(item => `<div class="ks-ragcitation">
+                <a href="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(item.pmid)}/" target="_blank" rel="noopener noreferrer">PMID ${esc(item.pmid)}</a>
+                <strong>${esc(item.title || 'PubMed abstract')}</strong>
+                ${item.organism_match ? `<span>${esc(item.organism_match)} · ${esc(item.intervention || 'evidence')}</span>` : ''}
+                ${item.evidence_sentence ? `<blockquote>${esc(item.evidence_sentence)}</blockquote>` : ''}
+            </div>`).join('');
+            const reasoning = phenotype.confidence_reasoning ? `<p>${esc(phenotype.confidence_reasoning)}</p>` : '';
+            const evidenceDetails = evidence.length ? `<details class="ks-mitigation"><summary>Verified RAG citations and quotations (${evidence.length})</summary>${citations}</details>` : '';
+            const mode = phenotype.rag_mode === 'in_depth' ? 'In-depth' : 'Fast';
             noDataSection += `
                 <div class="ks-ragbox">
-                    <span class="ks-ragtag">RAG</span>
-                    <strong>AI phenotype prediction from abstracts:</strong> ${esc(sev)} phenotype, confidence ${Number(phenotype.confidence_score).toFixed(2)}.
-                    <span style="color:var(--ks-muted);">(<i class="fas fa-info-circle"></i> An open language model ranked and read PubMed abstracts. This is a literature prediction, not a measurement; measured evidence always takes precedence.)</span>
+                    <span class="ks-ragtag">RAG ${esc(mode)}</span>
+                    <strong>AI phenotype prediction from abstracts:</strong> ${esc(sev)} phenotype, confidence ${Number(phenotype.confidence_score || 0).toFixed(2)}.
+                    <span style="color:var(--ks-muted);">(<i class="fas fa-info-circle"></i> Literature prediction, not a measurement; measured evidence always takes precedence.)</span>
+                    ${reasoning}${evidenceDetails}
                 </div>`;
         }
     }

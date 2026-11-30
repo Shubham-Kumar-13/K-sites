@@ -92,6 +92,7 @@ Literature retrieval uses `ncbi/MedCPT-Query-Encoder`, `ncbi/MedCPT-Article-Enco
 export KSITES_RAG_CACHE_DIR="/var/cache/k-sites/rag"
 export KSITES_RAG_SEARCH_RETMAX="100"       # papers retrieved per query before deduplication
 export KSITES_RAG_CONTEXT_TOKENS="24000"   # ranked abstracts packed per gene, not a paper-count cap
+export KSITES_RAG_CONFIDENCE_THRESHOLD="0.60"
 export KSITES_RAG_SEMANTIC_SCHOLAR="true" # optional citation metadata
 ```
 
@@ -224,7 +225,7 @@ demo/
 - Measured results exist for most genes of the common model organisms (about 14,400 mouse genes, 95% of human protein-coding genes through the mouse ortholog or DepMap, 5,700 yeast genes, and for zebrafish, fly and worm the genes that ZFIN, FlyBase and WormBase have curated: about 950 zebrafish, 4,900 fly and 4,100 worm genes) but not for every gene and not for most other species. A gene without a measurement is marked "Not verified" and rated at most CAUTION.
 - Knockout results depend on the strain and the allele; the report shows how many lines agree and rates a gene at least HIGH_CONCERN when any line was lethal. Mouse results are carried to human and rat genes only through one-to-one orthologs, and a gene needed by the embryo may still be fine in cultured cells (both are shown).
 - Cell-line essentiality comes from 1,178 cancer cell lines (DepMap 24Q4); your cell type may differ. Viable does not mean unaffected: shortened lifespan, infertility and affected organ systems are reported.
-- Phenotype prediction is experimental and only used for genes without a measured result or a lethality estimate. The open language model must cite retrieved PMIDs for a non-`UNKNOWN` call; abstracts and model confidence are not substitutes for measurements.
+- Phenotype prediction is experimental and only used for genes without a measured result or a lethality estimate. A non-`UNKNOWN` call requires a direct evidence row and an exact quotation verified against a retrieved abstract. Ortholog and conflicting evidence lower the confidence ceiling; calls below `KSITES_RAG_CONFIDENCE_THRESHOLD` cannot change the verdict. Abstracts and model confidence are not substitutes for measurements.
 - Annotation data and even measurements cannot guarantee safety in a particular cell line or animal. Always validate experimentally.
 
 ---

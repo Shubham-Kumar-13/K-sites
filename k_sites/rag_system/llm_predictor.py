@@ -23,8 +23,6 @@ DEFAULT_MODELS = {
     "fast": "meta-llama/Meta-Llama-3.1-8B-Instruct",
     "in_depth": "Qwen/Qwen2.5-32B-Instruct",
 }
-MAX_TOKENS = 1536
-
 RISK_FOR_SEVERITY = {
     PhenotypeSeverity.LETHAL: RiskLevel.CRITICAL,
     PhenotypeSeverity.SEVERE: RiskLevel.HIGH,
@@ -32,18 +30,69 @@ RISK_FOR_SEVERITY = {
     PhenotypeSeverity.MILD: RiskLevel.LOW,
     PhenotypeSeverity.UNKNOWN: RiskLevel.UNKNOWN,
 }
+DIRECT_INTERVENTIONS = {"knockout", "deletion", "null_mutation", "loss_of_function"}
+SEVERITY_OUTCOMES = {
+    PhenotypeSeverity.LETHAL: {"lethal"},
+    PhenotypeSeverity.SEVERE: {"severe"},
+    PhenotypeSeverity.MODERATE: {"moderate"},
+    PhenotypeSeverity.MILD: {"mild", "no_effect"},
+}
+
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "severity": {"type": "string", "enum": ["LETHAL", "SEVERE", "MODERATE", "MILD", "UNKNOWN"]},
+        "risk_level": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]},
+        "confidence_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "predicted_phenotypes": {"type": "array", "items": {"type": "string"}},
+        "lethality_stage": {
+            "type": ["string", "null"],
+            "enum": ["Embryonic", "Perinatal", "Postnatal", "Larval", "Neonatal", None],
+        },
+        "compensatory_mechanisms": {"type": "array", "items": {"type": "string"}},
+        "supporting_pmids": {"type": "array", "items": {"type": "string"}},
+        "paper_evidence": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "pmid": {"type": "string"},
+                    "direct": {"type": "boolean"},
+                    "gene_match": {"type": "string", "enum": ["same_gene", "alias", "ortholog", "unclear"]},
+                    "organism_match": {"type": "string", "enum": ["requested", "ortholog", "other", "not_reported"]},
+                    "intervention": {
+                        "type": "string",
+                        "enum": ["knockout", "deletion", "null_mutation", "loss_of_function", "knockdown", "mutation", "drug", "other", "none"],
+                    },
+                    "outcome": {"type": "string", "enum": ["lethal", "severe", "moderate", "mild", "no_effect", "unclear"]},
+                    "evidence_sentence": {"type": "string"},
+                    "note": {"type": "string"},
+                },
+                "required": ["pmid", "direct", "gene_match", "organism_match", "intervention", "outcome", "evidence_sentence", "note"],
+            },
+        },
+        "reasoning": {"type": "string"},
+    },
+    "required": [
+        "severity", "risk_level", "confidence_score", "predicted_phenotypes", "lethality_stage",
+        "compensatory_mechanisms", "supporting_pmids", "paper_evidence", "reasoning",
+    ],
+}
 
 
-def _unknown_prediction(reason: str, publications: Optional[List[Dict]] = None) -> PhenotypePrediction:
+def _unknown_prediction(reason: str, paper_evidence=None, supporting_evidence=None) -> PhenotypePrediction:
     return PhenotypePrediction(
         severity=PhenotypeSeverity.UNKNOWN,
         risk_level=RiskLevel.UNKNOWN,
         confidence_score=0.0,
         predicted_phenotypes=[],
-        supporting_evidence=[],
+        supporting_evidence=supporting_evidence or [],
         lethality_stage=None,
         compensatory_mechanisms=[],
         confidence_reasoning=reason or "No literature-based prediction could be made",
+        paper_evidence=paper_evidence or [],
     )
 
 
@@ -66,43 +115,101 @@ def _publication_dict(publication: LiteratureRecord) -> Dict:
     }
 
 
-def _normalize_prediction(raw: Dict, publications: List[Dict]) -> PhenotypePrediction:
-    severity_value = str(raw.get("severity", "UNKNOWN")).upper()
+def _normalized_text(value) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _paper_rows(raw, publications: List[Dict]) -> List[Dict]:
+    by_pmid = {str(pub.get("pmid")): pub for pub in publications}
+    rows = []
+    for raw_row in raw if isinstance(raw, list) else []:
+        if not isinstance(raw_row, dict):
+            continue
+        pmid = str(raw_row.get("pmid") or "")
+        if pmid not in by_pmid:
+            continue
+        sentence = _normalized_text(raw_row.get("evidence_sentence"))
+        abstract = _normalized_text(by_pmid[pmid].get("abstract"))
+        verified_quote = bool(sentence) and sentence.casefold() in abstract.casefold()
+        rows.append({
+            "pmid": pmid,
+            "direct": raw_row.get("direct") is True,
+            "gene_match": raw_row.get("gene_match") if raw_row.get("gene_match") in {"same_gene", "alias", "ortholog", "unclear"} else "unclear",
+            "organism_match": raw_row.get("organism_match") if raw_row.get("organism_match") in {"requested", "ortholog", "other", "not_reported"} else "not_reported",
+            "intervention": raw_row.get("intervention") if raw_row.get("intervention") in DIRECT_INTERVENTIONS | {"knockdown", "mutation", "drug", "other", "none"} else "other",
+            "outcome": raw_row.get("outcome") if raw_row.get("outcome") in {"lethal", "severe", "moderate", "mild", "no_effect", "unclear"} else "unclear",
+            "evidence_sentence": sentence if verified_quote else "",
+            "note": _normalized_text(raw_row.get("note"))[:500],
+            "quote_verified": verified_quote,
+        })
+    return rows
+
+
+def _supporting_evidence(rows: List[Dict], publications: List[Dict]) -> List[Dict]:
+    by_pmid = {str(pub.get("pmid")): pub for pub in publications}
+    evidence = []
+    for row in rows:
+        publication = by_pmid[row["pmid"]]
+        evidence.append({
+            "pmid": row["pmid"],
+            "pmcid": publication.get("pmcid"),
+            "title": publication.get("title"),
+            "publication_date": publication.get("publication_date"),
+            "journal": publication.get("journal"),
+            "citation_count": publication.get("citation_count"),
+            "evidence_quality": "abstract",
+            "direct": row["direct"],
+            "gene_match": row["gene_match"],
+            "organism_match": row["organism_match"],
+            "intervention": row["intervention"],
+            "outcome": row["outcome"],
+            "evidence_sentence": row["evidence_sentence"],
+        })
+    return evidence
+
+
+def _normalize_prediction(raw: Dict, publications: List[Dict], confidence_threshold: float = 0.60) -> PhenotypePrediction:
     try:
-        severity = PhenotypeSeverity(severity_value)
+        severity = PhenotypeSeverity(str(raw.get("severity", "UNKNOWN")).upper())
     except ValueError:
         severity = PhenotypeSeverity.UNKNOWN
-
     try:
         confidence = max(0.0, min(1.0, float(raw.get("confidence_score", 0.0))))
     except (TypeError, ValueError):
         confidence = 0.0
 
-    by_pmid = {str(pub.get("pmid")): pub for pub in publications}
-    cited_pmids = raw.get("supporting_pmids") or []
-    if not isinstance(cited_pmids, list):
-        cited_pmids = []
-    supporting_evidence = [
-        {
-            "pmid": pmid,
-            "pmcid": by_pmid[pmid].get("pmcid"),
-            "title": by_pmid[pmid].get("title"),
-            "publication_date": by_pmid[pmid].get("publication_date"),
-            "journal": by_pmid[pmid].get("journal"),
-            "evidence_quality": "abstract",
-        }
-        for pmid in dict.fromkeys(str(value) for value in cited_pmids)
-        if pmid in by_pmid
+    paper_rows = _paper_rows(raw.get("paper_evidence"), publications)
+    direct_rows = [
+        row for row in paper_rows
+        if row["direct"] and row["quote_verified"]
+        and row["gene_match"] in {"same_gene", "alias", "ortholog"}
+        and row["intervention"] in DIRECT_INTERVENTIONS
     ]
+    matching_rows = [row for row in direct_rows if row["outcome"] in SEVERITY_OUTCOMES.get(severity, set())]
+    supporting = _supporting_evidence(matching_rows, publications)
+    reasoning = _normalized_text(raw.get("reasoning"))
 
-    reasoning = str(raw.get("reasoning") or "").strip()
-    if severity != PhenotypeSeverity.UNKNOWN and not supporting_evidence:
+    if severity != PhenotypeSeverity.UNKNOWN and not matching_rows:
         return _unknown_prediction(
-            "The model did not cite a retrieved PMID, so its severity call was not accepted",
-            publications,
+            "The severity call lacked a direct, verified quotation from a retrieved PMID and was not accepted",
+            paper_rows,
         )
     if severity == PhenotypeSeverity.UNKNOWN:
-        confidence = 0.0
+        return _unknown_prediction(reasoning or "The abstracts did not support a clear knockout call", paper_rows)
+
+    if not any(row["organism_match"] == "requested" for row in matching_rows):
+        confidence = min(confidence, 0.69)
+    if any(row["organism_match"] == "other" for row in matching_rows):
+        confidence = min(confidence, 0.59)
+    if len({row["outcome"] for row in direct_rows if row["outcome"] != "unclear"}) > 1:
+        confidence = min(confidence, 0.65)
+    confidence = min(confidence, 0.95 if len(matching_rows) > 1 else 0.90)
+    if confidence < confidence_threshold:
+        return _unknown_prediction(
+            f"Prediction confidence {confidence:.2f} was below the {confidence_threshold:.2f} evidence threshold. {reasoning}",
+            paper_rows,
+            supporting,
+        )
 
     predicted = raw.get("predicted_phenotypes") or []
     mechanisms = raw.get("compensatory_mechanisms") or []
@@ -111,38 +218,38 @@ def _normalize_prediction(raw: Dict, publications: List[Dict]) -> PhenotypePredi
         risk_level=RISK_FOR_SEVERITY[severity],
         confidence_score=confidence,
         predicted_phenotypes=[str(item) for item in predicted] if isinstance(predicted, list) else [],
-        supporting_evidence=supporting_evidence,
-        lethality_stage=raw.get("lethality_stage") or None,
+        supporting_evidence=supporting,
+        lethality_stage=raw.get("lethality_stage") if severity == PhenotypeSeverity.LETHAL else None,
         compensatory_mechanisms=[str(item) for item in mechanisms] if isinstance(mechanisms, list) else [],
-        confidence_reasoning=reasoning or "Phenotype inferred from the cited PubMed abstracts",
+        confidence_reasoning=reasoning or "Phenotype inferred from verified quotations in the cited PubMed abstracts",
+        paper_evidence=paper_rows,
     )
 
 
-def _build_prompt(symbol: str, taxid: str, aliases: List[str], publications: List[Dict]) -> str:
+def _build_prompt(symbol: str, taxid: str, aliases: List[str], publications: List[Dict],
+                  biological_context: Optional[str] = None) -> str:
     alias_text = f"Aliases: {', '.join(aliases)}." if aliases else ""
-    abstract_list = []
-    for pub in publications:
-        abstract_list.append(
-            f"PMID {pub.get('pmid')}\nTitle: {pub.get('title') or 'Untitled'}\n"
-            f"Abstract: {pub.get('abstract') or ''}"
-        )
-
+    context_text = f"Research process context: {biological_context}. Use this only to interpret relevance, never as phenotype evidence." if biological_context else ""
+    abstract_list = [
+        f"PMID {pub.get('pmid')}\nTitle: {pub.get('title') or 'Untitled'}\nAbstract: {pub.get('abstract') or ''}"
+        for pub in publications
+    ]
+    schema = json.dumps(RESPONSE_SCHEMA["properties"], indent=2)
     return f"""Assess the likely phenotype of knocking out {symbol} in NCBI TaxID {taxid}. {alias_text}
+{context_text}
 
-Use only the supplied abstracts. Focus on loss of {symbol} itself through knockout, deletion, null mutation, or inactivation. Distinguish knockdown from knockout and the requested organism from ortholog evidence. Exclude drug inhibition, overexpression, synthetic lethality involving another gene, and passing mentions. Do not treat "not lethal", "non-lethal", or "viable" as lethality.
+Use only the supplied abstracts. Distinguish the named gene from other genes, knockout from knockdown or mutation, and the requested organism from orthologs. Exclude drug inhibition, overexpression, synthetic lethality, and passing mentions. Never convert "not lethal", "non-lethal", or "viable" into lethality.
 
-Return exactly one JSON object:
-{{
-  "severity": "LETHAL" | "SEVERE" | "MODERATE" | "MILD" | "UNKNOWN",
-  "confidence_score": 0.0,
-  "predicted_phenotypes": ["short phenotype term"],
-  "lethality_stage": "Embryonic" | "Perinatal" | "Postnatal" | "Larval" | "Neonatal" | null,
-  "compensatory_mechanisms": ["term"],
-  "supporting_pmids": ["PMID that directly supports the call"],
-  "reasoning": "brief explanation of the direct and conflicting evidence"
-}}
+First inspect each relevant paper. Then return exactly one JSON object conforming to this property schema (all properties are required):
+{schema}
 
-Severity: LETHAL = death or non-viability; SEVERE = major viable developmental/physiological defects; MODERATE = partial defects or reduced fitness; MILD = subtle or no observed phenotype; UNKNOWN = no direct, clear knockout evidence. Use UNKNOWN rather than guessing. Confidence must reflect directness, agreement, organism match, and knockout versus knockdown.
+In paper_evidence include only papers that support or conflict with the verdict. evidence_sentence must be one exact consecutive sentence copied from that paper's abstract, with no paraphrasing. direct=true only for loss of the requested gene or its named ortholog. supporting_pmids must match the direct rows used for the verdict. Include conflicting rows too.
+
+Severity: LETHAL = death/non-viability; SEVERE = major viable defects; MODERATE = partial defects/reduced fitness; MILD = subtle or no observed phenotype; UNKNOWN = no direct clear evidence. Match risk_level deterministically: LETHAL→CRITICAL, SEVERE→HIGH, MODERATE→MEDIUM, MILD→LOW, UNKNOWN→UNKNOWN. Use UNKNOWN rather than guessing.
+
+Two miniature examples:
+- Abstract PMID 1: "GeneX null homozygotes died at E9.5." A LETHAL row has direct=true, gene_match=same_gene, organism_match=requested, intervention=null_mutation, outcome=lethal, and evidence_sentence exactly "GeneX null homozygotes died at E9.5."
+- Abstract PMID 2: "GeneX knockout mice were viable and healthy." The correct outcome is no_effect and severity MILD, not LETHAL; copy the sentence exactly as the evidence_sentence.
 
 Abstracts:
 {chr(10).join(abstract_list)}"""
@@ -167,49 +274,62 @@ class LocalLlmPredictor:
             "KSITES_FAST_MODEL" if mode == "fast" else "KSITES_DEEP_MODEL",
             DEFAULT_MODELS[mode],
         )
-        self.base_url = (
-            base_url or os.getenv("KSITES_LLM_BASE_URL", "http://127.0.0.1:8000/v1")
-        ).rstrip("/")
+        self.base_url = (base_url or os.getenv("KSITES_LLM_BASE_URL", "http://127.0.0.1:8000/v1")).rstrip("/")
         self.timeout = timeout or float(os.getenv("KSITES_LLM_TIMEOUT", "300"))
+        self.max_tokens = int(os.getenv("KSITES_LLM_MAX_TOKENS", "3072"))
+        self.confidence_threshold = float(os.getenv("KSITES_RAG_CONFIDENCE_THRESHOLD", "0.60"))
         self.session = session or requests
         self.retriever = retriever or BiologicalRetriever()
         self.context_token_budget = int(os.getenv(
-            "KSITES_RAG_CONTEXT_TOKENS",
-            "24000" if mode == "fast" else "30000",
+            "KSITES_RAG_CONTEXT_TOKENS", "24000" if mode == "fast" else "30000"
         ))
 
     def _retrieve(self, gene_symbol: str, organism_taxid: str, include_compensatory: bool,
-                  aliases: List[str]) -> List[Dict]:
-        records = self.retriever.retrieve(
-            gene_symbol=gene_symbol,
-            organism_taxid=organism_taxid,
-            include_compensatory=include_compensatory,
-            aliases=aliases,
-            context_token_budget=self.context_token_budget,
-        )
+                  aliases: List[str], biological_context: Optional[str]) -> List[Dict]:
+        parameters = {
+            "gene_symbol": gene_symbol,
+            "organism_taxid": organism_taxid,
+            "include_compensatory": include_compensatory,
+            "aliases": aliases,
+            "context_token_budget": self.context_token_budget,
+        }
+        try:
+            records = self.retriever.retrieve(**parameters, biological_context=biological_context)
+        except TypeError as error:
+            if "biological_context" not in str(error):
+                raise
+            records = self.retriever.retrieve(**parameters)
         return [_publication_dict(record) if isinstance(record, LiteratureRecord) else dict(record)
                 for record in records]
 
-    def _call_llm(self, prompt: str) -> Dict:
+    def _post(self, body: Dict):
         headers = {"Content-Type": "application/json"}
         api_key = os.getenv("KSITES_LLM_API_KEY", "")
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
-        response = self.session.post(
-            f"{self.base_url}/chat/completions",
-            headers=headers,
-            json={
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": "You are a careful biomedical evidence analyst. Return only valid JSON."},
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0.0,
-                "max_tokens": MAX_TOKENS,
-                "response_format": {"type": "json_object"},
-            },
-            timeout=self.timeout,
+        return self.session.post(
+            f"{self.base_url}/chat/completions", headers=headers, json=body, timeout=self.timeout
         )
+
+    def _call_llm(self, prompt: str) -> Dict:
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": "You are a careful biomedical evidence analyst. Return only valid JSON."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.0,
+            "max_tokens": self.max_tokens,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "knockout_phenotype", "strict": True, "schema": RESPONSE_SCHEMA},
+            },
+        }
+        response = self._post(body)
+        if response.status_code == 400:
+            logger.info("LLM server rejected JSON-schema mode; retrying with JSON-object mode")
+            body["response_format"] = {"type": "json_object"}
+            response = self._post(body)
         if not response.ok:
             raise RuntimeError(f"Local LLM returned HTTP {response.status_code}: {response.text[:200]}")
         data = response.json()
@@ -218,18 +338,29 @@ class LocalLlmPredictor:
             raise ValueError("Local LLM response had no content")
         return _extract_json_object(content)
 
+    def _with_metadata(self, prediction: PhenotypePrediction) -> PhenotypePrediction:
+        prediction.model = self.model
+        prediction.rag_mode = self.mode
+        prediction.retrieval_stats = dict(getattr(self.retriever, "last_stats", {}) or {})
+        return prediction
+
     def predict_phenotype(
         self,
         gene_symbol: str,
         organism_taxid: str = "9606",
         include_compensatory: bool = True,
         aliases: Optional[List[str]] = None,
+        biological_context: Optional[str] = None,
     ) -> PhenotypePrediction:
         publications = self._retrieve(
-            gene_symbol, organism_taxid, include_compensatory, aliases or []
+            gene_symbol, organism_taxid, include_compensatory, aliases or [], biological_context
         )
         if not publications:
-            return _unknown_prediction(f"No PubMed papers with usable abstracts were found for {gene_symbol}")
-        prompt = _build_prompt(gene_symbol, organism_taxid, aliases or [], publications)
+            return self._with_metadata(
+                _unknown_prediction(f"No PubMed papers with usable abstracts were found for {gene_symbol}")
+            )
+        prompt = _build_prompt(gene_symbol, organism_taxid, aliases or [], publications, biological_context)
         raw = self._call_llm(prompt)
-        return _normalize_prediction(raw, publications)
+        return self._with_metadata(
+            _normalize_prediction(raw, publications, self.confidence_threshold)
+        )
