@@ -99,7 +99,7 @@ def placeholder_job():
         "id": "", "status": "pending", "current_step": "Loading...", "progress_percent": 0,
         "estimated_completion": None, "user_email": None, "error_message": "",
         "organism": "", "taxid": "", "go_term": "", "go_term_name": None, "max_genes": "",
-        "max_pleiotropy": "", "evidence_filter": "", "predict_phenotypes": False,
+        "max_pleiotropy": "", "evidence_filter": "", "predict_phenotypes": False, "rag_mode": "off",
         "selected_databases": None, "total_genes_found": None, "genes_processed": None,
     }
 

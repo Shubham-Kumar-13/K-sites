@@ -117,6 +117,18 @@ test('validation rejects bad input with the same messages as the server', async 
     assert.ok((await errors({ organism: 'x', go_term: 'GO:0006281', max_genes: 0 })).includes('Maximum genes must be at least 1'));
 });
 
+test('browser-only mode rejects RAG instead of loading MiniLM or hosted providers', async () => {
+    const { backend } = makeBackend();
+    const request = { ...JOB, predict_phenotypes: true, rag_mode: 'fast', llm_api_key: 'not-accepted' };
+
+    const validation = await post(backend, '/api/analyze/validate', request);
+    assert.ok(validation.body.errors.some((error) => error.includes('requires the K-Sites analysis server')));
+    const started = await post(backend, '/api/analyze/start', request);
+    assert.equal(started.status, 400);
+    assert.match(started.body.error, /requires the K-Sites analysis server/);
+    assert.ok(estimateSeconds(100, true) > estimateSeconds(25, true) + 1000);
+});
+
 test('validation counts the genes and estimates the time', async () => {
     const { backend } = makeBackend();
 
@@ -344,22 +356,38 @@ test('genes beyond the report size and genes above the cutoff are listed as not 
     assert.equal(strict.statistics.genes_above_pleiotropy_cutoff, cut.length);
 });
 
+async function queueLegacyRagJob(backend, overrides = {}) {
+    const id = backend.d.newId();
+    await backend.d.store.putJob({
+        ...JOB, ...overrides, id, status: 'pending', current_step: 'Initializing', progress_percent: 0,
+        selected_databases: overrides.databases || JOB.databases, predict_phenotypes: true,
+        created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    });
+    return id;
+}
+
+async function runLegacyRagJob(backend, overrides = {}) {
+    const id = await queueLegacyRagJob(backend, overrides);
+    await waitFor(async () => ['completed', 'failed'].includes((await call(backend, `/api/jobs/${id}/status`)).body.status));
+    return (await call(backend, `/api/jobs/${id}/results`)).body.results;
+}
+
 test('a running job can be cancelled for good, and a cancelled job is not resumed when its page is opened again', async () => {
     let started = null;
     const predictions = [];
     const slowPredictor = async () => ({ predict: async (symbol) => { predictions.push(symbol); started?.(); await new Promise((r) => setTimeout(r, 30)); return null; } });
     const { backend } = makeBackend({ createPredictor: slowPredictor });
-    const job = (await post(backend, '/api/analyze/start', { ...JOB, predict_phenotypes: true })).body;
+    const jobId = await queueLegacyRagJob(backend);
     const firstPrediction = new Promise((resolve) => { started = resolve; });
 
-    call(backend, `/api/jobs/${job.job_id}/status`);          // opening the page starts the job
+    call(backend, `/api/jobs/${jobId}/status`);          // opening the page starts the job
     await firstPrediction;
-    const cancelled = await call(backend, `/api/jobs/${job.job_id}/cancel`, { method: 'POST' });
+    const cancelled = await call(backend, `/api/jobs/${jobId}/cancel`, { method: 'POST' });
 
     assert.equal(cancelled.status, 200);
     const final = await waitFor(async () => {
-        const status = (await call(backend, `/api/jobs/${job.job_id}/status`)).body;
-        return backend.running.has(job.job_id) ? null : status;
+        const status = (await call(backend, `/api/jobs/${jobId}/status`)).body;
+        return backend.running.has(jobId) ? null : status;
     });
     assert.equal(final.status, 'failed');
     assert.equal(final.error_message, 'Cancelled by you.');
@@ -367,10 +395,10 @@ test('a running job can be cancelled for good, and a cancelled job is not resume
 
     // opening the page again does not start it again
     const before = predictions.length;
-    await call(backend, `/api/jobs/${job.job_id}/status`);
+    await call(backend, `/api/jobs/${jobId}/status`);
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(predictions.length, before);
-    assert.equal((await call(backend, `/api/jobs/${job.job_id}/status`)).body.status, 'failed');
+    assert.equal((await call(backend, `/api/jobs/${jobId}/status`)).body.status, 'failed');
 });
 
 test('the phenotype model is only loaded for genes without a measured result', async () => {
@@ -382,16 +410,16 @@ test('the phenotype model is only loaded for genes without a measured result', a
     };
     const { backend } = makeBackend({ evidenceProvider: evidenceProvider(), createPredictor });
 
-    const results = await runJob(backend, { ...JOB, predict_phenotypes: true });
+    const results = await runLegacyRagJob(backend);
 
     assert.equal(loaded, 1);
     assert.deepEqual(predictions.sort(), ['LIG1']);
     assert.equal(results.statistics.phenotype_predictions_skipped, 5);
 
-    // with every gene measured the 90 MB model is never downloaded
+    // with every gene measured the injected predictor is never loaded
     loaded = 0;
     const measuredOnly = makeBackend({ evidenceProvider: evidenceProvider(), createPredictor });
-    const allMeasured = await runJob(measuredOnly.backend, { ...JOB, predict_phenotypes: true, max_pleiotropy: 10 });
+    const allMeasured = await runLegacyRagJob(measuredOnly.backend, { max_pleiotropy: 10 });
     assert.ok(allMeasured.genes.length > 0);
 });
 

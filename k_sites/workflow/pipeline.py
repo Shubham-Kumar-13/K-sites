@@ -48,9 +48,7 @@ def run_k_sites_pipeline(
     knockout_context: str = "auto",
     evidence_provider: Any = None,
     use_measured_evidence: bool = True,
-    max_predictions: int = 25,
-    llm_provider: Optional[str] = None,
-    llm_api_key: Optional[str] = None,
+    rag_mode: Optional[str] = None,
     is_cancelled: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
     """
@@ -74,13 +72,9 @@ def run_k_sites_pipeline(
         evidence_provider: Source of the measured knockout data (``k_sites.knockout_evidence.EvidenceProvider``);
             by default the files named by KSITES_EVIDENCE_DIR / KSITES_EVIDENCE_URL.
         use_measured_evidence: Set False to ignore measured knockout data and rely on annotations and predictions.
-        max_predictions: Maximum number of RAG phenotype predictions to run for genes without measured knockout
-            data (default: 25). This limits slow PubMed/LLM calls; additional eligible genes are still rated but
-            are at most CAUTION because they have no prediction.
-        llm_provider: Optional hosted LLM provider (kimi, openai, anthropic, qwen, deepseek, grok).
-            When set together with llm_api_key, the backend uses the hosted model instead of the local
-            MiniLM predictor.
-        llm_api_key: API key for the chosen llm_provider. Stored only for the duration of the job.
+        rag_mode: "fast" or "in_depth" selects the server-side open language model. RAG runs for every
+            eligible gene without a measured knockout result or estimate. The legacy predict_phenotypes flag
+            selects fast mode when rag_mode is omitted.
 
     Returns:
         Dictionary with pipeline results:
@@ -235,44 +229,19 @@ def run_k_sites_pipeline(
         phenotype_predictor = None
         predictions_skipped = 0
         predictions_run = 0
-        predictions_over_limit = 0
+        predictions_failed = 0
         excluded_genes = []
-        llm_initialized = False
-        llm_permanently_failed = False
-
-        def _llm_error_should_fallback(error: Exception) -> bool:
-            """Hosted LLM auth/connection failures should fall back to the free local predictor."""
-            text = str(error).lower()
-            return any(marker in text for marker in [
-                "401", "403", "authentication", "unauthorized", "invalid api key",
-                "connection", "timeout", "timed out", "could not connect", "network",
-            ])
+        rag_mode = rag_mode or ("fast" if predict_phenotypes else "off")
+        if rag_mode not in ("off", "fast", "in_depth"):
+            raise ValueError("rag_mode must be off, fast or in_depth")
+        predict_phenotypes = rag_mode != "off"
 
         def get_phenotype_predictor():
-            nonlocal phenotype_predictor, predict_phenotypes, llm_initialized
+            nonlocal phenotype_predictor
             if phenotype_predictor is None and predict_phenotypes:
-                # Prefer a hosted LLM when the user supplied a key.
-                if llm_provider and llm_api_key and not llm_initialized and not llm_permanently_failed:
-                    try:
-                        from k_sites.rag_system.llm_predictor import LlmPhenotypePredictor
-                        phenotype_predictor = LlmPhenotypePredictor(
-                            provider=llm_provider,
-                            api_key=llm_api_key,
-                        )
-                        llm_initialized = True
-                        logger.info(f"Initialized hosted LLM phenotype predictor ({llm_provider})")
-                    except Exception as e:
-                        logger.warning(f"Could not initialize LLM predictor ({llm_provider}): {e}; falling back to local predictor")
-                        llm_initialized = True
-                # Fall back (or default) to the local MiniLM + keyword predictor.
-                if phenotype_predictor is None:
-                    try:
-                        from k_sites.rag_system.literature_context import RAGPhenotypePredictor
-                        phenotype_predictor = RAGPhenotypePredictor()
-                        logger.info("Initialized local RAG-based phenotype predictor")
-                    except ImportError as e:
-                        logger.warning(f"Could not initialize phenotype predictor: {e}")
-                        predict_phenotypes = False  # Disable if dependencies missing
+                from k_sites.rag_system.llm_predictor import LocalLlmPredictor
+                phenotype_predictor = LocalLlmPredictor(mode=rag_mode)
+                logger.info("Initialized %s open-LLM phenotype predictor", rag_mode)
             return phenotype_predictor
 
         for i, gene_info in enumerate(scored_genes):
@@ -319,29 +288,16 @@ def run_k_sites_pipeline(
                 phenotype_prediction = None
                 if predict_phenotypes and evidence and (evidence["has_measured"] or evidence.get("estimate")):
                     predictions_skipped += 1
-                elif predict_phenotypes and predictions_run >= max_predictions:
-                    predictions_over_limit += 1
                 elif predict_phenotypes and get_phenotype_predictor():
                     predictions_run += 1
                     logger.debug(f"Predicting knockout phenotype for {gene_symbol}...")
                     try:
-                        # the protein name is how many papers refer to the gene ("DNA polymerase beta")
                         description = gene_info.get("description", "")
                         aliases = [description] if description and not description.startswith(("PMID:", "GO_REF:")) else []
                         phenotype_prediction = phenotype_predictor.predict_phenotype(gene_symbol, taxid, aliases=aliases)
                     except Exception as e:
+                        predictions_failed += 1
                         logger.warning(f"Failed to predict phenotype for {gene_symbol}: {str(e)}")
-                        # If the hosted LLM fails with auth/connection errors, fall back to the local predictor
-                        # and retry this gene so the user still gets a prediction.
-                        if llm_initialized and _llm_error_should_fallback(e):
-                            logger.warning(f"Hosted LLM failed for {gene_symbol}; falling back to local RAG predictor")
-                            phenotype_predictor = None
-                            llm_permanently_failed = True  # prevent trying the LLM again
-                            if get_phenotype_predictor():
-                                try:
-                                    phenotype_prediction = phenotype_predictor.predict_phenotype(gene_symbol, taxid, aliases=aliases)
-                                except Exception as e2:
-                                    logger.warning(f"Local fallback also failed for {gene_symbol}: {str(e2)}")
 
                 # e. Generate comprehensive safety recommendation using the safety recommender
                 from k_sites.workflow.safety_recommender import SafetyRecommender, get_safety_recommendation
@@ -402,11 +358,10 @@ def run_k_sites_pipeline(
         
         _progress("Assessing genes", len(scored_genes), len(scored_genes))
 
-        if predictions_over_limit:
+        if predictions_failed:
             warnings.append(
-                f"Phenotype prediction (it reads PubMed abstracts, a few seconds per gene) was run for the first "
-                f"{max_predictions} genes without a measured result; the other {predictions_over_limit} were rated "
-                "without it, so they are at most CAUTION.")
+                f"Literature prediction failed for {predictions_failed} gene(s); those genes were rated without it."
+            )
 
         processed_genes.sort(key=gene_ranking_key)
 
@@ -425,7 +380,8 @@ def run_k_sites_pipeline(
             "by_evidence_basis": dict(collections.Counter(g["safety_recommendation"]["evidence_basis"] for g in processed_genes)),
             "phenotype_predictions_skipped": predictions_skipped,
             "phenotype_predictions_run": predictions_run,
-            "phenotype_predictions_over_limit": predictions_over_limit,
+            "phenotype_predictions_failed": predictions_failed,
+            "phenotype_predictions_over_limit": 0,
             "avg_pleiotropy": 0.0,
             "most_specific_gene": None,
             "least_specific_gene": None
@@ -448,7 +404,7 @@ def run_k_sites_pipeline(
                 "timestamp": start_time.isoformat(),
                 "execution_duration": duration,
                 "max_pleiotropy": max_pleiotropy,
-                "max_predictions": max_predictions,
+                "rag_mode": rag_mode,
                 "evidence_filter": evidence_filter,
                 "species_validation": species_validation,
                 "predict_phenotypes": predict_phenotypes,

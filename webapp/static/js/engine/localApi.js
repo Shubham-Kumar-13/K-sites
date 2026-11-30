@@ -40,17 +40,14 @@ export function formatDuration(seconds) {
 export function estimateSeconds(geneCount, predictPhenotypes, withEvidence = false, databaseCount = 1) {
     // Observed in the browser (zebrafish GO:0006915, 151 genes):
     //   - covered organism + no RAG: ~2.3 s/gene
-    //   - covered organism + RAG (25-gene cap): ~3.2 s/gene average
     //   - uncovered organisms need more database searches: ~4 s/gene
     // Extra annotation databases add ~0.4 s/gene each beyond the mandatory QuickGO source.
-    // RAG only runs on the first ~25 unmeasured genes, so its cost is capped.
     const basePerGene = withEvidence ? 2.3 : 4.0;
     const databaseOverhead = 0.4 * Math.max(0, databaseCount - 1);
     const perGene = basePerGene + databaseOverhead;
 
     const fixedSeconds = 20;
-    const ragGenes = predictPhenotypes ? Math.min(25, geneCount) : 0;
-    const ragSeconds = ragGenes ? 15 + 5 * ragGenes : 0;
+    const ragSeconds = predictPhenotypes ? 10 + 15 * geneCount : 0;
 
     return Math.round(fixedSeconds + geneCount * perGene + ragSeconds);
 }
@@ -76,7 +73,6 @@ export class LocalBackend {
         this.controllers = new Map();       // job id -> AbortController of the job running in this tab
         this.lastWrite = {};
         this._organisms = null;
-        this.llmKeys = new Map();          // job id -> { provider, apiKey }, kept in memory only
     }
 
     // ------------------------------------------------------------ routing
@@ -193,6 +189,9 @@ export class LocalBackend {
         if (data.knockout_context !== undefined && !KNOCKOUT_CONTEXTS.includes(data.knockout_context)) errors.push('Knockout context must be auto, cells or organism');
         if (!(maxGenes >= 1)) errors.push('Maximum genes must be at least 1');
         else if (maxGenes > 500) errors.push('Genes to report must be at most 500');
+        if (data.predict_phenotypes || (data.rag_mode && data.rag_mode !== 'off')) {
+            errors.push('RAG phenotype prediction requires the K-Sites analysis server and is unavailable in browser-only mode');
+        }
 
         if (!organism || !goTerm || errors.length) return { valid: errors.length === 0, errors, warnings };
 
@@ -246,6 +245,9 @@ export class LocalBackend {
         const organism = String(data.organism || '').trim();
         const goTerm = String(data.go_term || '').trim().toUpperCase();
         if (!organism || !goTerm) return jsonResponse({ success: false, error: 'Organism and GO term are required' }, 400);
+        if (data.predict_phenotypes || (data.rag_mode && data.rag_mode !== 'off')) {
+            return jsonResponse({ success: false, error: 'RAG phenotype prediction requires the K-Sites analysis server' }, 400);
+        }
 
         const nowIso = new Date(this.d.now()).toISOString();
         const maxGenes = Math.max(1, Math.min(500, parseInt(data.max_genes ?? 10, 10) || 10));
@@ -267,10 +269,6 @@ export class LocalBackend {
             selected_databases: data.databases || ['quickgo'],
             user_email: data.user_email || null,
         };
-        this.llmKeys.set(job.id, {
-            provider: String(data.llm_provider || 'kimi').trim(),
-            apiKey: String(data.llm_api_key || '').trim(),
-        });
         await this.d.store.putJob(job);
         // The job runs when its results page opens (a page change would stop it if it ran here).
         return jsonResponse({ success: true, job_id: job.id, status: 'pending', estimated_completion: job.estimated_completion,
@@ -421,18 +419,11 @@ export class LocalBackend {
                 }
             }
 
-            // The phenotype model (about 90 MB) is only loaded when a gene has no measured knockout result
             let predictorLoader = null;
-            if (job.predict_phenotypes) {
-                const llmCreds = this.llmKeys.get(jobId) || { provider: 'kimi', apiKey: '' };
-                predictorLoader = async () => {
-                    await this._update(job, { current_step: 'Loading the phenotype model (about 90 MB, downloaded once)' }, true);
-                    return this.d.createPredictor({
-                        onStatus: (message) => this._update(job, { current_step: message }, true),
-                        llmProvider: llmCreds.provider,
-                        llmApiKey: llmCreds.apiKey,
-                    });
-                };
+            if (job.predict_phenotypes && this.d.createPredictor) {
+                predictorLoader = async () => this.d.createPredictor({
+                    onStatus: (message) => this._update(job, { current_step: message }, true),
+                });
             }
 
             const apiKey = this.d.getNcbiApiKey ? this.d.getNcbiApiKey() : '';

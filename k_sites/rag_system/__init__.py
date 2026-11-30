@@ -5,6 +5,7 @@ This module provides comprehensive RAG (Retrieval-Augmented Generation) capabili
 for predicting gene knockout phenotypes by mining and analyzing scientific literature.
 """
 
+from .llm_predictor import LocalLlmPredictor
 from .literature_context import (
     # Core classes
     LiteratureMiner,
@@ -40,6 +41,7 @@ __all__ = [
     'DiversityAwareVectorStore', 
     'PhenotypeExtractor',
     'RAGPhenotypePredictor',
+    'LocalLlmPredictor',
     
     # Data classes
     'PhenotypePrediction',

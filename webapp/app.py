@@ -59,7 +59,7 @@ HOSTED_MODE = bool(ACCESS_TOKEN)
 ALLOWED_ORIGINS = [o.strip().rstrip('/') for o in os.environ.get('KSITES_ALLOWED_ORIGINS', '').split(',') if o.strip()]
 MAX_PARALLEL_JOBS = max(1, int(os.environ.get('KSITES_MAX_PARALLEL_JOBS', '6')))
 MAX_QUEUE_SIZE = max(1, int(os.environ.get('KSITES_MAX_QUEUE_SIZE', '50')))
-LLM_PROVIDER_IDS = {'kimi', 'openai', 'anthropic', 'qwen', 'deepseek', 'grok'}
+RAG_MODES = {'off', 'fast', 'in_depth'}
 
 if HOSTED_MODE:
     CORS(app,
@@ -162,8 +162,9 @@ class AnalysisJob(db.Model):
     predict_phenotypes = db.Column(db.Boolean, default=False)
     knockout_context = db.Column(db.String(20), default='auto')   # auto, cells or organism
     selected_databases = db.Column(db.Text)
+    rag_mode = db.Column(db.String(20), default='off')
     llm_provider = db.Column(db.String(50))
-    llm_api_key = db.Column(db.String(500))  # temporary; cleared after job completes
+    llm_api_key = db.Column(db.String(500))
     
     # Results
     total_genes_found = db.Column(db.Integer)
@@ -171,8 +172,12 @@ class AnalysisJob(db.Model):
     results_path = db.Column(db.String(500))
     error_message = db.Column(db.Text)
     cancel_requested = db.Column(db.Boolean, default=False)
+
+    def selected_rag_mode(self):
+        return self.rag_mode or ('fast' if self.predict_phenotypes else 'off')
     
     def to_dict(self):
+        rag_mode = self.selected_rag_mode()
         return {
             'id': self.id,
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -190,10 +195,10 @@ class AnalysisJob(db.Model):
             'max_genes': self.max_genes,
             'max_pleiotropy': self.max_pleiotropy,
             'evidence_filter': self.evidence_filter,
-            'predict_phenotypes': self.predict_phenotypes,
+            'predict_phenotypes': rag_mode != 'off',
+            'rag_mode': rag_mode,
             'knockout_context': self.knockout_context or 'auto',
             'selected_databases': json.loads(self.selected_databases) if self.selected_databases else [],
-            'llm_provider': self.llm_provider,
             'total_genes_found': self.total_genes_found,
             'genes_processed': self.genes_processed,
             'results_path': self.results_path,
@@ -213,6 +218,9 @@ with app.app_context():
             column_names = {col['name'] for col in inspector.get_columns('analysis_jobs')}
             if 'knockout_context' not in column_names:
                 db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN knockout_context VARCHAR(20) DEFAULT 'auto'"))
+                db.session.commit()
+            if 'rag_mode' not in column_names:
+                db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN rag_mode VARCHAR(20) DEFAULT 'off'"))
                 db.session.commit()
             if 'llm_provider' not in column_names:
                 db.session.execute(db.text("ALTER TABLE analysis_jobs ADD COLUMN llm_provider VARCHAR(50)"))
@@ -669,7 +677,10 @@ def validate_analysis():
     evidence_filter = data.get('evidence_filter', 'experimental')
     max_pleiotropy = data.get('max_pleiotropy', 5)
     knockout_context = data.get('knockout_context', 'auto')
-    
+    rag_mode = data.get('rag_mode')
+    if rag_mode is None:
+        rag_mode = 'fast' if data.get('predict_phenotypes', False) else 'off'
+
     errors = []
     warnings = []
     
@@ -695,6 +706,8 @@ def validate_analysis():
         errors.append('Evidence filter must be experimental, computational or all')
     if knockout_context not in ('auto', 'cells', 'organism'):
         errors.append('Knockout context must be auto, cells or organism')
+    if rag_mode not in RAG_MODES:
+        errors.append('RAG mode must be off, fast or in_depth')
     
     # Validate max_genes
     if max_genes < 1:
@@ -729,7 +742,7 @@ def validate_analysis():
             databases = data.get('databases') or []
             estimated_seconds = estimate_analysis_time(
                 total_genes,
-                predict_phenotypes=data.get('predict_phenotypes', False),
+                rag_mode=rag_mode,
                 has_measured_evidence=has_measured_evidence,
                 database_count=max(1, len(databases))
             )
@@ -760,29 +773,21 @@ def estimate_analysis_time(
     num_genes: int,
     predict_phenotypes: bool = False,
     has_measured_evidence: bool = False,
-    database_count: int = 1
+    database_count: int = 1,
+    rag_mode: Optional[str] = None,
 ) -> int:
-    """Estimate analysis time in seconds: every gene of the GO term is analysed, whatever the report size.
-
-    Timing observed on real runs (zebrafish GO:0006915, 151 genes):
-      - covered organism + no RAG: ~2.3 s/gene
-      - covered organism + RAG (25-gene cap): ~3.2 s/gene average
-      - uncovered organisms need more database searches: ~4 s/gene
-    Extra annotation databases add roughly 0.4 s/gene each beyond the mandatory QuickGO source.
-    RAG only runs on the first ~25 unmeasured genes, so its cost is capped, not per-gene."""
+    """Estimate runtime for all discovered genes; report size does not limit RAG."""
+    rag_mode = rag_mode or ('fast' if predict_phenotypes else 'off')
     base_per_gene = 2.3 if has_measured_evidence else 4.0
-    database_overhead = 0.4 * max(0, database_count - 1)
-    per_gene_time = base_per_gene + database_overhead
-
-    # Fixed overhead for pipeline setup, GO-term lookup and report generation.
+    per_gene_time = base_per_gene + 0.4 * max(0, database_count - 1)
     fixed_seconds = 20
-
-    # RAG adds a small fixed model-load/setup cost plus ~5 s per gene it actually analyses.
-    # The keyword predictor is capped at 25 genes in the pipeline.
-    rag_genes = min(25, num_genes) if predict_phenotypes else 0
-    rag_seconds = (15 + 5 * rag_genes) if rag_genes else 0
-
-    return int(fixed_seconds + num_genes * per_gene_time + rag_seconds)
+    if rag_mode == 'fast':
+        per_gene_time += float(os.environ.get('KSITES_RAG_FAST_SECONDS_PER_GENE', '15'))
+        fixed_seconds += 10
+    elif rag_mode == 'in_depth':
+        per_gene_time += float(os.environ.get('KSITES_RAG_DEEP_SECONDS_PER_GENE', '45'))
+        fixed_seconds += 20
+    return int(fixed_seconds + num_genes * per_gene_time)
 
 
 def format_duration(seconds: int) -> str:
@@ -814,7 +819,12 @@ def format_duration(seconds: int) -> str:
 def start_analysis():
     """Start a new analysis job"""
     data = request.json
-    
+    rag_mode = data.get('rag_mode')
+    if rag_mode is None:
+        rag_mode = 'fast' if data.get('predict_phenotypes', False) else 'off'
+    if rag_mode not in RAG_MODES:
+        return jsonify({'success': False, 'error': 'RAG mode must be off, fast or in_depth'}), 400
+
     try:
         # Generate job ID
         job_id = str(uuid.uuid4())
@@ -842,7 +852,7 @@ def start_analysis():
         databases = data.get('databases') or ['quickgo']
         estimated_seconds = estimate_analysis_time(
             gene_count_for_estimate,
-            predict_phenotypes=data.get('predict_phenotypes', False),
+            rag_mode=rag_mode,
             has_measured_evidence=has_measured_evidence,
             database_count=max(1, len(databases))
         )
@@ -860,11 +870,10 @@ def start_analysis():
             max_genes=int(data.get('max_genes', 10)),
             max_pleiotropy=max(0, min(10, int(data.get('max_pleiotropy', 5)))),
             evidence_filter=data.get('evidence_filter', 'experimental'),
-            predict_phenotypes=data.get('predict_phenotypes', False),
+            predict_phenotypes=rag_mode != 'off',
+            rag_mode=rag_mode,
             knockout_context=data.get('knockout_context') if data.get('knockout_context') in ('auto', 'cells', 'organism') else 'auto',
             selected_databases=json.dumps(data.get('databases', ['quickgo'])),
-            llm_provider=data.get('llm_provider') if data.get('llm_provider') in LLM_PROVIDER_IDS else None,
-            llm_api_key=data.get('llm_api_key', '').strip() or None,
             status='queued',
             current_step='Queued',
             progress_percent=0,
@@ -1048,8 +1057,7 @@ def _execute_analysis_job(job_id: str):
                 knockout_context=job.knockout_context or 'auto',
                 databases=json.loads(job.selected_databases) if job.selected_databases else None,
                 progress_callback=report_progress,
-                llm_provider=job.llm_provider,
-                llm_api_key=job.llm_api_key,
+                rag_mode=job.selected_rag_mode(),
                 is_cancelled=is_job_cancelled,
             )
             pipeline_output['potential_candidates'] = select_potential_candidates(pipeline_output.get('genes', []))

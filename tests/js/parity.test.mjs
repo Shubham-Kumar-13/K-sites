@@ -25,16 +25,15 @@ async function runJs(overrides = {}, ctxExtra = {}) {
     return { result, misses };
 }
 
-test('the phenotype predictor is limited, and the user is told how many genes went without it', async () => {
+test('the phenotype predictor runs for every eligible gene without a cap', async () => {
     let calls = 0;
     const predictor = { predict: async () => { calls += 1; return null; } };
     const progress = [];
-    const { result } = await runJs({
-        predictPhenotypes: true, maxPredictions: 2, onProgress: (stage, done, total) => progress.push([stage, done, total]),
+    await runJs({
+        predictPhenotypes: true, onProgress: (stage, done, total) => progress.push([stage, done, total]),
     }, { phenotypePredictor: predictor });
 
-    assert.equal(calls, 2);
-    assert.ok(result.warnings.some((w) => w.includes('first 2 genes') && w.includes('rated without it')), result.warnings.join(' | '));
+    assert.equal(calls, input.genes);
     assert.ok(progress.some(([stage]) => stage === 'Rating genes'), 'the bar moves while the genes are rated');
 });
 

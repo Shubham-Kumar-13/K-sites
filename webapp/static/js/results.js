@@ -84,7 +84,7 @@ function fillJobFields(job) {
         max_pleiotropy: job.max_pleiotropy,
         evidence_filter: job.evidence_filter === undefined ? undefined : (EVIDENCE_LABELS[job.evidence_filter] || job.evidence_filter),
         knockout_context: job.knockout_context === undefined ? undefined : (CONTEXT_LABELS[job.knockout_context] || job.knockout_context),
-        predict_phenotypes: job.predict_phenotypes === undefined ? undefined : (job.predict_phenotypes ? 'Enabled' : 'Disabled'),
+        predict_phenotypes: job.predict_phenotypes === undefined ? undefined : (job.predict_phenotypes ? `Enabled (${job.rag_mode === 'in_depth' ? 'In-depth' : 'Fast'})` : 'Disabled'),
         selected_databases: job.selected_databases === undefined ? undefined : formatDatabases(job.selected_databases),
         total_genes_found: job.total_genes_found,
         genes_processed: job.genes_processed,
@@ -656,6 +656,7 @@ function updateRerunLink() {
     params.set('evidence_filter', currentJob.evidence_filter || 'experimental');
     params.set('knockout_context', currentJob.knockout_context || 'auto');
     params.set('predict_phenotypes', currentJob.predict_phenotypes ? 'true' : 'false');
+    params.set('rag_mode', currentJob.rag_mode || (currentJob.predict_phenotypes ? 'fast' : 'off'));
     params.set('databases', (currentJob.selected_databases || ['quickgo']).join(','));
     const button = document.getElementById('rerunAnalysisButton');
     if (button) {
@@ -910,7 +911,7 @@ function evidencePanel(gene) {
                 <div class="ks-ragbox">
                     <span class="ks-ragtag">RAG</span>
                     <strong>AI phenotype prediction from abstracts:</strong> ${esc(sev)} phenotype, confidence ${Number(phenotype.confidence_score).toFixed(2)}.
-                    <span style="color:var(--ks-muted);">(<i class="fas fa-info-circle"></i> RAG scans PubMed abstracts for phenotype keywords. UNKNOWN or low-confidence predictions should not override measured knockout evidence.)</span>
+                    <span style="color:var(--ks-muted);">(<i class="fas fa-info-circle"></i> An open language model ranked and read PubMed abstracts. This is a literature prediction, not a measurement; measured evidence always takes precedence.)</span>
                 </div>`;
         }
     }

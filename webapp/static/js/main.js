@@ -73,6 +73,9 @@ function applyRerunParameters() {
     if (knockoutContext) document.getElementById('knockout_context').value = knockoutContext;
 
     const predictPhenotypes = params.get('predict_phenotypes') === 'true';
+    const ragMode = params.get('rag_mode') || (predictPhenotypes ? 'fast' : 'off');
+    const ragModeInput = document.querySelector(`input[name="rag_mode"][value="${ragMode}"]`);
+    if (ragModeInput) ragModeInput.checked = true;
     const ragCheckbox = document.getElementById('predict_phenotypes');
     if (ragCheckbox && ragCheckbox.checked !== predictPhenotypes) {
         ragCheckbox.checked = predictPhenotypes;
@@ -719,39 +722,33 @@ function initializeEventListeners() {
         geneCountCheckTimeout = setTimeout(checkGeneCount, 50);
     });
 
-    // RAG phenotype prediction: slide-out card, brain icon highlight, provider flow
-    const llmProviderInput = document.getElementById('llm_provider');
-    const llmApiKeyInput = document.getElementById('llm_api_key');
+    // RAG phenotype prediction: reveal exactly one server-side model choice.
     const brainIcon = document.getElementById('ragBrainIcon');
-    const llmKeySection = document.getElementById('llmKeySection');
+    const ragModeSection = document.getElementById('ragModeSection');
     const predictCheckbox = document.getElementById('predict_phenotypes');
-    // Start with no provider selected; the user must explicitly choose one to reveal the key field.
-    if (llmProviderInput) llmProviderInput.value = 'kimi';
-    const triggerText = document.getElementById('llmProviderTriggerText');
-    if (triggerText) triggerText.textContent = 'Pick a model to read abstracts';
-    // Set brain icon initial state to match the checkbox (rerun links may have it on).
     if (brainIcon && predictCheckbox) brainIcon.classList.toggle('active', predictCheckbox.checked);
+    if (ragModeSection && predictCheckbox) ragModeSection.classList.toggle('ks-hide', !predictCheckbox.checked);
     predictCheckbox?.addEventListener('change', function () {
         if (brainIcon) {
             brainIcon.classList.toggle('active', this.checked);
             if (this.checked) {
                 brainIcon.classList.remove('pop');
-                // force reflow so the animation can be re-triggered
                 void brainIcon.offsetWidth;
                 brainIcon.classList.add('pop');
                 setTimeout(() => brainIcon.classList.remove('pop'), 350);
             }
         }
-        const section = document.getElementById('llmKeySection');
-        if (section) {
-            section.classList.toggle('ks-hide', !this.checked);
-            if (!this.checked) {
-                const apiKeyWrapper = document.getElementById('llmApiKeyWrapper');
-                const options = document.getElementById('llmProviderOptions');
-                if (apiKeyWrapper) apiKeyWrapper.classList.add('ks-hide');
-                if (options) options.classList.add('ks-hide');
-            }
-        }
+        ragModeSection?.classList.toggle('ks-hide', !this.checked);
+    });
+    document.querySelectorAll('input[name="rag_mode"]').forEach(input => {
+        input.addEventListener('change', () => {
+            document.querySelectorAll('[data-rag-mode]').forEach(card => {
+                card.classList.toggle('selected', card.dataset.ragMode === selectedRagMode());
+            });
+            updateDockSummary();
+            clearTimeout(geneCountCheckTimeout);
+            geneCountCheckTimeout = setTimeout(checkGeneCount, 50);
+        });
     });
     
     // Show every gene of the GO term in the report (the limit is 500)
@@ -820,6 +817,7 @@ async function checkGeneCount() {
                 max_genes: maxGenes,
                 max_pleiotropy: maxPleiotropy,
                 predict_phenotypes: predictPhenotypes,
+                rag_mode: selectedRagMode(),
                 evidence_filter: evidenceFilter,
                 knockout_context: knockoutContext,
                 databases: selectedDatabases
@@ -946,63 +944,10 @@ async function handleFormSubmit(e) {
     }
 }
 
-const LLM_PROVIDER_NAMES = {
-    kimi: 'Kimi (Moonshot)',
-    openai: 'OpenAI',
-    anthropic: 'Anthropic',
-    qwen: 'Qwen (Alibaba)',
-    deepseek: 'DeepSeek',
-    grok: 'Grok (xAI)',
-};
-
-function updateLlmKeyPlaceholder(provider) {
-    const input = document.getElementById('llm_api_key');
-    if (!input) return;
-    const placeholders = {
-        openai: 'sk-proj-...',
-        anthropic: 'sk-ant-...',
-        kimi: 'sk-...',
-        qwen: 'sk-...',
-        deepseek: 'sk-...',
-        grok: 'xai-...',
-    };
-    input.placeholder = placeholders[provider] || 'Paste your provider API key here';
-}
-
-function toggleLlmProviderPanel() {
-    const options = document.getElementById('llmProviderOptions');
-    const trigger = document.getElementById('llmProviderTrigger');
-    const apiKeyWrapper = document.getElementById('llmApiKeyWrapper');
-    if (!options || !trigger) return;
-    const isOpen = !options.classList.contains('ks-hide');
-    options.classList.toggle('ks-hide', isOpen);
-    trigger.classList.toggle('open', !isOpen);
-    // Hide the key field while the user is choosing a provider; it reappears after selection.
-    if (!isOpen && apiKeyWrapper) apiKeyWrapper.classList.add('ks-hide');
-}
-
-function selectLlmProvider(provider, save = true) {
-    const input = document.getElementById('llm_provider');
-    const triggerText = document.getElementById('llmProviderTriggerText');
-    const apiKeyWrapper = document.getElementById('llmApiKeyWrapper');
-    const selectedName = document.getElementById('llmSelectedProviderName');
-    if (input) input.value = provider;
-    if (triggerText) triggerText.textContent = LLM_PROVIDER_NAMES[provider] || 'Select API key';
-    if (selectedName) selectedName.textContent = LLM_PROVIDER_NAMES[provider] || provider;
-
-    document.querySelectorAll('.provider-option').forEach((card) => {
-        card.classList.toggle('selected', card.dataset.provider === provider);
-    });
-
-    // Hide the provider grid and show the API key field
-    const options = document.getElementById('llmProviderOptions');
-    const trigger = document.getElementById('llmProviderTrigger');
-    if (options) options.classList.add('ks-hide');
-    if (trigger) trigger.classList.remove('open');
-    if (apiKeyWrapper) apiKeyWrapper.classList.remove('ks-hide');
-
-    updateLlmKeyPlaceholder(provider);
-    if (save) localStorage.setItem('ksites.llmProvider', provider);
+function selectedRagMode() {
+    const enabled = document.getElementById('predict_phenotypes')?.checked || false;
+    if (!enabled) return 'off';
+    return document.querySelector('input[name="rag_mode"]:checked')?.value || 'fast';
 }
 
 function collectFormData() {
@@ -1020,9 +965,8 @@ function collectFormData() {
         max_pleiotropy: parseInt(document.getElementById('max_pleiotropy').value) || 5,
         evidence_filter: document.getElementById('evidence_filter').value,
         knockout_context: document.getElementById('knockout_context')?.value || 'auto',
-        predict_phenotypes: document.getElementById('predict_phenotypes').checked,
-        llm_provider: document.getElementById('llm_provider')?.value || 'kimi',
-        llm_api_key: document.getElementById('llm_api_key')?.value?.trim() || '',
+        predict_phenotypes: selectedRagMode() !== 'off',
+        rag_mode: selectedRagMode(),
         databases: selectedDatabases
     };
 }
@@ -1103,5 +1047,5 @@ function updateDockSummary() {
     if (dbEl) dbEl.textContent = dbLabel;
     if (nEl) nEl.textContent = maxGenes;
     if (pEl) pEl.textContent = maxPleiotropy;
-    if (ragEl) ragEl.textContent = ragOn ? 'RAG on' : 'RAG off';
+    if (ragEl) ragEl.textContent = ragOn ? `RAG ${selectedRagMode() === 'in_depth' ? 'in-depth' : 'fast'}` : 'RAG off';
 }

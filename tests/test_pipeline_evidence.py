@@ -115,7 +115,7 @@ class TestPhenotypePrediction:
     def test_the_predictor_only_runs_for_genes_without_a_measurement(self, provider):
         predictor = MagicMock()
         predictor.predict_phenotype.return_value = None
-        with patch("k_sites.rag_system.literature_context.RAGPhenotypePredictor", return_value=predictor):
+        with patch("k_sites.rag_system.llm_predictor.LocalLlmPredictor", return_value=predictor):
             results = run([scored("SMUG1", 1.0, 0.6), scored("NOSUCHGENE", 1.0, 0.5)], max_pleiotropy=10,
                           evidence_provider=provider, predict_phenotypes=True)
 
@@ -123,22 +123,23 @@ class TestPhenotypePrediction:
         assert results["statistics"]["phenotype_predictions_skipped"] == 1
 
     def test_the_model_is_not_loaded_when_every_gene_is_measured(self, provider):
-        with patch("k_sites.rag_system.literature_context.RAGPhenotypePredictor") as predictor_class:
+        with patch("k_sites.rag_system.llm_predictor.LocalLlmPredictor") as predictor_class:
             run([scored("SMUG1", 1.0, 0.6)], max_pleiotropy=10, evidence_provider=provider, predict_phenotypes=True)
 
         predictor_class.assert_not_called()
 
-    def test_predictions_are_capped_and_the_user_is_warned(self, provider):
+    def test_predictions_run_for_every_unmeasured_gene_without_a_cap(self, provider):
         predictor = MagicMock()
         predictor.predict_phenotype.return_value = None
         ranked = [scored(f"NOSUCH{i}", 1.0, 0.5) for i in range(5)]
-        with patch("k_sites.rag_system.literature_context.RAGPhenotypePredictor", return_value=predictor):
-            results = run(ranked, max_pleiotropy=10, evidence_provider=provider, predict_phenotypes=True, max_predictions=2)
+        with patch("k_sites.rag_system.llm_predictor.LocalLlmPredictor", return_value=predictor) as predictor_class:
+            results = run(ranked, max_pleiotropy=10, evidence_provider=provider, rag_mode="in_depth")
 
-        assert len(predictor.predict_phenotype.call_args_list) == 2
-        assert results["statistics"]["phenotype_predictions_run"] == 2
-        assert results["statistics"]["phenotype_predictions_over_limit"] == 3
-        assert any("first 2 genes" in w and "other 3" in w for w in results["warnings"])
+        assert len(predictor.predict_phenotype.call_args_list) == 5
+        predictor_class.assert_called_once_with(mode="in_depth")
+        assert results["statistics"]["phenotype_predictions_run"] == 5
+        assert results["statistics"]["phenotype_predictions_over_limit"] == 0
+        assert results["metadata"]["rag_mode"] == "in_depth"
 
 
 class TestWarnings:

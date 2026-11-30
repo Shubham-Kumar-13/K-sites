@@ -303,57 +303,26 @@ ANALYTICAL_TERMS = {
                     for lists above ~100 genes, and when you want the result quickly.</li>
             </ul>
 
-            <h6>Optional hosted language-model API key:</h6>
-            <p>You can paste an API key for one of the supported providers to let a larger language model read the
-            abstracts. In the hosted version of K-Sites (the default live site), the key is sent to the K-Sites backend
-            so it can call the provider on your behalf; the key is kept only for the duration of the job and is not
-            stored. If you run K-Sites entirely in your browser without a backend, the key stays in the browser instead.
-            If the key is blank or the API fails, the analysis falls back automatically to the local MiniLM model.</p>
-
-            <p><strong>Supported providers:</strong></p>
+            <h6>Choose one mode:</h6>
             <ul>
-                <li><strong>Kimi (Moonshot)</strong> — default; strong context understanding.</li>
-                <li><strong>OpenAI</strong> — <code>gpt-4o-mini</code> or other chat models.</li>
-                <li><strong>Anthropic</strong> — Claude 3.5 Sonnet via the Messages API.</li>
-                <li><strong>Qwen (Alibaba)</strong> — DashScope compatible endpoint.</li>
-                <li><strong>DeepSeek</strong> — <code>deepseek-chat</code>.</li>
-                <li><strong>Grok (xAI)</strong> — <code>grok-2-latest</code>.</li>
+                <li><strong>Fast search</strong> uses Meta Llama 3.1 8B Instruct and is intended for larger gene sets.</li>
+                <li><strong>In-depth search</strong> uses Qwen 2.5 32B Instruct for slower, more detailed evidence reasoning.</li>
             </ul>
+            <p>Both are open models served by the K-Sites backend. Users do not supply an API key and are not billed
+            per token. RAG runs for every gene that lacks measured knockout evidence and an estimate; there is no
+            25-gene prediction cap. The number of genes shown in the report does not limit the analysis.</p>
 
-            <p><strong>Why it helps:</strong> The default local MiniLM model matches keywords and counts how often words
-            like “lethal” or “viable” appear. It works for clear cases but can be misled by negation
-            (for example, “the knockout was <em>not</em> lethal”), by sentences about a different gene in the same
-            paper, or by conflicting reports. A hosted language model reads the abstracts as a whole, understands
-            context, resolves contradictions, and usually returns a more reliable severity call.</p>
+            <p><strong>Runtime:</strong> literature retrieval and model inference add time for every eligible gene.
+            The validation panel scales its estimate with the selected mode and total discovered genes. Large GO terms
+            can therefore take substantially longer with RAG enabled, especially in In-depth mode.</p>
 
-            <p><strong>How to get a key:</strong></p>
-            <ol>
-                <li>Choose a provider in the “Language model provider” drop-down on the analysis page.</li>
-                <li>Create an account with that provider and generate an API key:
-                    <ul>
-                        <li><strong>Kimi:</strong> <a href="https://platform.moonshot.ai" target="_blank">platform.moonshot.ai</a>
-                            → API keys (starts with <code>sk-</code>).</li>
-                        <li><strong>OpenAI:</strong> <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a>
-                            (starts with <code>sk-proj-</code> or <code>sk-</code>).</li>
-                        <li><strong>Anthropic:</strong> <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com/settings/keys</a>
-                            (starts with <code>sk-ant-</code>).</li>
-                        <li><strong>Qwen:</strong> <a href="https://dashscope.console.aliyun.com/apiKey" target="_blank">dashscope.console.aliyun.com/apiKey</a>
-                            (starts with <code>sk-</code>).</li>
-                        <li><strong>DeepSeek:</strong> <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com/api_keys</a>
-                            (starts with <code>sk-</code>).</li>
-                        <li><strong>Grok:</strong> <a href="https://console.x.ai" target="_blank">console.x.ai</a>
-                            → API keys (starts with <code>xai-</code>).</li>
-                    </ul>
-                </li>
-                <li>Copy the key and paste it into the “API key (optional)” field after enabling “RAG Phenotype Prediction”.</li>
-                <li>The key is remembered in the browser input field for that analysis. In the hosted version it is also
-                    sent to the K-Sites backend to call the provider and is not stored there. You will need to paste it
-                    again on a different device or after clearing browser data.</li>
-            </ol>
+            <p><strong>Evidence discipline:</strong> the model is instructed to distinguish knockout from knockdown,
+            the selected organism from ortholog evidence, and direct gene loss from drug inhibition or synthetic
+            lethality. A non-UNKNOWN call must cite PMIDs from the retrieved set; unsupported or malformed calls are
+            treated as UNKNOWN. Always inspect the cited papers before designing an experiment.</p>
 
-            <p><strong>Cost:</strong> The provider bills you directly for the tokens used. A typical K-Sites run with
-            ~25 unmeasured genes usually costs a few cents (USD), but this depends on the model, provider rates and
-            abstract lengths. Check the provider's pricing page for current rates.</p>
+            <p><strong>Availability:</strong> RAG requires the analysis server. Browser-only static analysis does not
+            silently substitute MiniLM or a hosted commercial provider.</p>
 
             <h6>Severity Categories:</h6>
             <div class="table-responsive">
@@ -401,12 +370,11 @@ ANALYTICAL_TERMS = {
 
             <h6>Limitations:</h6>
             <p>It is only used for genes without a <a href="#knockout_evidence">measured knockout result</a> and
-            without an estimate, and it is capped at 25 genes per job. We tested the free model on a random sample
-            of 60 mouse genes with known outcomes: it recognised 7 of 30 lethal genes, wrongly called 4 of 30 viable
-            genes lethal, and gave no answer for two thirds (see the <a href="/validation">Validation page</a>).
-            Treat any prediction as a hint to read the papers, not as a result.</p>
+            without an estimate. Abstracts can omit experimental details, ortholog phenotypes may not transfer, and
+            language-model confidence is not a measured probability. Treat every prediction as a hint to read the
+            cited papers, not as a measured result.</p>
         """,
-        "reference": "RAG-based NLP pipeline using PubMed; optional hosted LLM fallback (Kimi, OpenAI, Anthropic, Qwen, DeepSeek, Grok)"
+        "reference": "PubMed retrieval with server-side Meta Llama 3.1 8B Instruct or Qwen 2.5 32B Instruct"
     },
     
     "database_selection": {
@@ -684,8 +652,8 @@ FAQ_ITEMS = [
         "answer": "It is a separate button next to 'Gene Results' and 'Summary'. It appears only when unverified genes (no measured knockout, no estimate, no usable RAG prediction) have a higher composite score than the best experimentally supported candidate. It highlights up to five such genes as possible targets for further reading, without changing the main ranking."
     },
     {
-        "question": "Why does enabling RAG with an API key not make the analysis faster?",
-        "answer": "The API key swaps the local MiniLM model for a hosted language model. Both still have to search PubMed, retrieve abstracts and process them. The hosted model is usually slower per gene but can give more reliable severity calls because it reads context. RAG itself is the slowest part of the run; the key changes accuracy, not speed."
+        "question": "What is the difference between Fast and In-depth RAG?",
+        "answer": "Fast uses Meta Llama 3.1 8B Instruct; In-depth uses Qwen 2.5 32B Instruct. Both retrieve PubMed evidence on the server and require no user API key. In-depth allows more detailed reasoning but takes longer. Neither mode changes the rule that measured knockout evidence takes precedence."
     },
     {
         "question": "Why is a gene ranked first even though it has no measured knockout data?",

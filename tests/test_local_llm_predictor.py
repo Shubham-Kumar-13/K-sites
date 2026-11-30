@@ -1,0 +1,129 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from k_sites.rag_system.llm_predictor import LocalLlmPredictor
+from k_sites.rag_system.literature_context import PhenotypeSeverity, RiskLevel
+
+
+PUBLICATION = {
+    "pmid": "12345",
+    "pmcid": None,
+    "title": "Example knockout study",
+    "abstract": "Example1 null homozygotes died before birth; heterozygotes were viable.",
+    "publication_date": "2024",
+    "journal": "Test Journal",
+}
+
+
+class Retriever:
+    def __init__(self, publications=None):
+        self.publications = PUBLICATION.copy() if publications is None else publications
+        self.calls = []
+
+    def retrieve(self, **kwargs):
+        self.calls.append(kwargs)
+        return [self.publications] if self.publications else []
+
+
+class OpenAiHandler(BaseHTTPRequestHandler):
+    payload = {}
+    requests = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).requests.append({"path": self.path, "body": body, "headers": dict(self.headers)})
+        response = json.dumps({
+            "choices": [{"message": {"content": json.dumps(type(self).payload)}}]
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(response)))
+        self.end_headers()
+        self.wfile.write(response)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def llm_server():
+    OpenAiHandler.requests = []
+    OpenAiHandler.payload = {
+        "severity": "LETHAL",
+        "risk_level": "LOW",
+        "confidence_score": 0.87,
+        "predicted_phenotypes": ["embryonic lethality"],
+        "lethality_stage": "Embryonic",
+        "compensatory_mechanisms": [],
+        "supporting_pmids": ["12345"],
+        "reasoning": "The null homozygotes died before birth.",
+    }
+    server = ThreadingHTTPServer(("127.0.0.1", 0), OpenAiHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}/v1", OpenAiHandler.requests
+    server.shutdown()
+    thread.join()
+    server.server_close()
+
+
+def test_fast_mode_calls_real_openai_compatible_endpoint(llm_server, monkeypatch):
+    base_url, requests = llm_server
+    monkeypatch.setenv("KSITES_FAST_MODEL", "test-fast-model")
+    retriever = Retriever()
+    predictor = LocalLlmPredictor(mode="fast", retriever=retriever, base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1", "10090", aliases=["example protein"])
+
+    assert result.severity == PhenotypeSeverity.LETHAL
+    assert result.risk_level == RiskLevel.CRITICAL
+    assert result.confidence_score == 0.87
+    assert result.supporting_evidence[0]["pmid"] == "12345"
+    assert requests[0]["path"] == "/v1/chat/completions"
+    assert requests[0]["body"]["model"] == "test-fast-model"
+    assert requests[0]["body"]["temperature"] == 0.0
+    assert "PMID 12345" in requests[0]["body"]["messages"][1]["content"]
+    assert "Authorization" not in requests[0]["headers"]
+    assert retriever.calls[0]["organism_taxid"] == "10090"
+
+
+def test_in_depth_mode_uses_deep_model(llm_server, monkeypatch):
+    base_url, requests = llm_server
+    monkeypatch.setenv("KSITES_DEEP_MODEL", "test-deep-model")
+    predictor = LocalLlmPredictor(mode="in_depth", retriever=Retriever(), base_url=base_url)
+
+    predictor.predict_phenotype("Example1")
+
+    assert requests[0]["body"]["model"] == "test-deep-model"
+
+
+def test_uncited_or_fabricated_severity_is_rejected(llm_server):
+    base_url, requests = llm_server
+    OpenAiHandler.payload["supporting_pmids"] = ["not-retrieved"]
+    predictor = LocalLlmPredictor(retriever=Retriever(), base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1")
+
+    assert result.severity == PhenotypeSeverity.UNKNOWN
+    assert result.risk_level == RiskLevel.UNKNOWN
+    assert result.confidence_score == 0.0
+    assert result.supporting_evidence == []
+    assert "did not cite" in result.confidence_reasoning
+
+
+def test_no_publications_do_not_call_the_model(llm_server):
+    base_url, requests = llm_server
+    predictor = LocalLlmPredictor(retriever=Retriever(publications=[]), base_url=base_url)
+
+    result = predictor.predict_phenotype("Example1")
+
+    assert result.severity == PhenotypeSeverity.UNKNOWN
+    assert requests == []
+
+
+def test_invalid_mode_is_rejected():
+    with pytest.raises(ValueError, match="RAG mode"):
+        LocalLlmPredictor(mode="hosted")

@@ -122,6 +122,34 @@ class TestJobs:
         with hosted.app.app_context():
             assert hosted.AnalysisJob.query.get(body["job_id"]).user_email == "a@lab.org"
 
+    def test_rag_mode_is_saved_without_user_api_credentials(self, hosted, client, monkeypatch):
+        monkeypatch.setattr(hosted, "run_analysis_job", lambda job_id: None)
+        response = client.post("/api/analyze/start", headers=AUTH, json={
+            "organism": "9606", "go_term": "GO:0006281", "rag_mode": "in_depth",
+            "llm_provider": "openai", "llm_api_key": "must-not-be-stored"})
+
+        body = response.get_json()
+        assert body["success"] is True
+        status = client.get(f"/api/jobs/{body['job_id']}/status", headers=AUTH).get_json()
+        assert status["rag_mode"] == "in_depth"
+        assert status["predict_phenotypes"] is True
+        assert "llm_provider" not in status
+        with hosted.app.app_context():
+            job = hosted.AnalysisJob.query.get(body["job_id"])
+            assert job.selected_rag_mode() == "in_depth"
+            assert job.llm_api_key is None
+
+    def test_invalid_rag_mode_is_rejected_before_starting(self, client):
+        response = client.post("/api/analyze/start", headers=AUTH, json={
+            "organism": "9606", "go_term": "GO:0006281", "rag_mode": "hosted"})
+        assert response.status_code == 400
+
+    def test_rag_time_estimate_scales_with_every_gene(self, hosted):
+        assert hosted.estimate_analysis_time(100, rag_mode="fast") > \
+            hosted.estimate_analysis_time(25, rag_mode="fast") + 1000
+        assert hosted.estimate_analysis_time(10, rag_mode="in_depth") > \
+            hosted.estimate_analysis_time(10, rag_mode="fast")
+
     def test_unknown_job_is_404(self, client):
         assert client.get("/api/jobs/nope/status", headers=AUTH).status_code == 404
 

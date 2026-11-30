@@ -1183,6 +1183,10 @@ html[data-bs-theme="dark"] #organismDirectResults .list-group-item:hover { backg
   background:var(--ks-safe-bg);
 }
 .provider-option strong { display:block; font-weight:600; }
+.ks-rag-modes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.ks-rag-modes .provider-option { text-align:left; }
+.ks-rag-modes input { margin:0 7px 8px 0; }
+.ks-rag-modes span { display:block; color:var(--ks-muted); font-size:12.5px; }
 /* Gene count preview */
 .ks-gcount {
   background:var(--ks-info-bg);

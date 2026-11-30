@@ -262,6 +262,11 @@
 
                     <!-- RAG phenotype prediction -->
                     <div class="ks-rag">
+                        {% if browser_build %}
+                        <div class="ks-formtext">
+                            RAG phenotype prediction requires the K-Sites analysis server. Browser-only analysis continues to use measured evidence and composite scores.
+                        </div>
+                        {% else %}
                         <div class="ks-switch">
                             <input type="checkbox" id="predict_phenotypes" name="predict_phenotypes">
                             <label class="ks-tog" for="predict_phenotypes" aria-hidden="true"></label>
@@ -271,72 +276,28 @@
                                 </span>
                                 Enable RAG Phenotype Prediction
                                 <span class="ks-opt-badge">Optional</span>
-                                <a href="/help#phenotype_prediction" target="_blank" title="When to use, limitations, and the optional API key" style="font-weight:400;">(?)</a>
+                                <a href="/help#phenotype_prediction" target="_blank" title="How literature prediction works" style="font-weight:400;">(?)</a>
                             </label>
                         </div>
                         <div class="ks-formtext">
-                            Guess phenotypes from PubMed abstracts for unmeasured genes only. Each unmeasured gene takes about 1 minute to read and is capped at 25 genes per run to keep the analysis manageable. Literature-derived predictions are advisory only and do not elevate the overall recommendation above CAUTION.
+                            Open language models read ranked PubMed abstracts for every gene without measured knockout evidence or an estimate. No API key is needed. Predictions remain advisory and cannot outrank measured evidence.
                         </div>
-                        <div id="llmKeySection" class="ks-hide">
-                            <div class="ks-keycard">
-                                <h6>
-                                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="8" r="3.5"/><path d="M8.5 8H15M13 8v3M11 8v2"/></svg>
-                                    Enhance with a hosted AI model <small style="color:var(--ks-muted);font-weight:400;">(your own API key)</small>
-                                </h6>
-
-                                <input type="hidden" id="llm_provider" name="llm_provider" value="kimi">
-
-                                <button type="button" id="llmProviderTrigger" class="ks-trigger" onclick="toggleLlmProviderPanel()">
-                                    <span id="llmProviderTriggerText">Pick a model to read abstracts</span>
-                                    <svg width="14" height="14" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" id="llmProviderTriggerIcon"><path d="M1 1l5 5 5-5"/></svg>
-                                </button>
-
-                                <div id="llmProviderOptions" class="ks-hide">
-                                    <div class="ks-provs">
-                                        <div class="provider-option" data-provider="kimi" onclick="selectLlmProvider('kimi')">
-                                            <strong>Kimi</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">Moonshot</span>
-                                        </div>
-                                        <div class="provider-option" data-provider="openai" onclick="selectLlmProvider('openai')">
-                                            <strong>OpenAI</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">GPT</span>
-                                        </div>
-                                        <div class="provider-option" data-provider="anthropic" onclick="selectLlmProvider('anthropic')">
-                                            <strong>Anthropic</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">Claude</span>
-                                        </div>
-                                        <div class="provider-option" data-provider="qwen" onclick="selectLlmProvider('qwen')">
-                                            <strong>Qwen</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">Alibaba</span>
-                                        </div>
-                                        <div class="provider-option" data-provider="deepseek" onclick="selectLlmProvider('deepseek')">
-                                            <strong>DeepSeek</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">Chat</span>
-                                        </div>
-                                        <div class="provider-option" data-provider="grok" onclick="selectLlmProvider('grok')">
-                                            <strong>Grok</strong>
-                                            <span style="font-size:12.5px;color:var(--ks-muted);">xAI</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div id="llmApiKeyWrapper" class="ks-hide">
-                                    <label class="ks-formtext" for="llm_api_key" style="display:block;margin:16px 0 6px;">
-                                        API key for <span id="llmSelectedProviderName">Kimi (Moonshot)</span>
-                                    </label>
-                                    <div class="ks-field ks-mono">
-                                        <input type="password" id="llm_api_key" name="llm_api_key" placeholder="sk-..." autocomplete="off">
-                                    </div>
-                                    <div class="ks-formtext">
-                                        Paste your own API key for the selected provider to let a larger language model read the abstracts.
-                                        This improves accuracy (better negation handling, context understanding, and conflict resolution) compared with the default local model.
-                                        <strong>If the field is left blank, or if the API fails, K-Sites automatically uses the local MiniLM model instead.</strong>
-                                        In the hosted version of K-Sites the key is sent to the backend so it can call the provider on your behalf; it is not stored. In browser-only mode the key stays in your browser.
-                                        <a href="/help#phenotype_prediction" target="_blank">How to get an API key</a>.
-                                    </div>
-                                </div>
+                        <div id="ragModeSection" class="ks-keycard ks-hide">
+                            <h6>Choose one analysis mode</h6>
+                            <div class="ks-provs ks-rag-modes">
+                                <label class="provider-option selected" data-rag-mode="fast">
+                                    <input type="radio" name="rag_mode" value="fast" checked>
+                                    <strong>Fast search</strong>
+                                    <span>Llama 3.1 8B Instruct · quicker analysis of large gene sets</span>
+                                </label>
+                                <label class="provider-option" data-rag-mode="in_depth">
+                                    <input type="radio" name="rag_mode" value="in_depth">
+                                    <strong>In-depth search</strong>
+                                    <span>Qwen 2.5 32B Instruct · slower, more detailed evidence reasoning</span>
+                                </label>
                             </div>
                         </div>
+                        {% endif %}
                     </div>
 
                     <!-- Gene Count Preview -->

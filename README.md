@@ -44,7 +44,7 @@ GO term + organism
 | **Knockout viability** | MGI, IMPC (mouse), SGD (yeast), ZFIN (zebrafish), FlyBase (fly), WormBase (worm); human and rat genes use the one-to-one mouse ortholog; zebrafish, fly, worm and Xenopus genes without a measurement of their own get the mouse ortholog's knockout as a hint only | Lethal / subviable / viable, the stage of death, the number of knockout lines, the papers behind it. |
 | **Cell-line essentiality** | DepMap 24Q4 CRISPR screens | In what percentage of 1,178 human cancer cell lines losing the gene kills the cells. |
 | **Loss-of-function tolerance, expression, paralogs** | gnomAD v4.1, GTEx v8, Ensembl Compara | Context for the advice: constrained genes, tissue-restricted genes (tissue-specific knockout), close paralogs (double knockout). |
-| **Phenotype prediction** (optional, experimental) | PubMed mining (SentenceTransformer + FAISS) | Used only for genes without a measured result and without a lethality estimate. In our test it found 7 of 30 lethal genes and wrongly flagged 4 of 30 viable ones ([VALIDATION.md](VALIDATION.md)). |
+| **Phenotype prediction** (optional, experimental) | PubMed retrieval and server-side open language models | Fast: Meta Llama 3.1 8B Instruct. In-depth: Qwen 2.5 32B Instruct. Used only for genes without a measured result and without a lethality estimate. |
 
 The safety verdict follows the measurement that matches what you will knock out (`--knockout-context`): **cultured cells** (DepMap decides, the default for human) or a **whole organism** (the knockout animal or yeast decides, the default for everything else). The other measurement is shown too: *TDG* and *POLB* kill the mouse embryo but human cell lines tolerate their loss.
 
@@ -75,6 +75,14 @@ Set your email for NCBI (required) and, optionally, an API key for higher rate l
 ```bash
 export NCBI_EMAIL="your.email@example.com"
 export NCBI_API_KEY="your_ncbi_api_key"
+```
+
+RAG uses an OpenAI-compatible model server on the backend; website users never supply model API keys:
+
+```bash
+export KSITES_LLM_BASE_URL="http://127.0.0.1:8000/v1"
+export KSITES_FAST_MODEL="meta-llama/Meta-Llama-3.1-8B-Instruct"
+export KSITES_DEEP_MODEL="Qwen/Qwen2.5-32B-Instruct"
 ```
 
 ---
@@ -118,7 +126,7 @@ k-sites --go-term-search "DNA repair" --organism "Homo sapiens" --output report.
 | `--no-measured-evidence` | Ignore the measured knockout data and rate genes from annotations and predictions alone | off |
 | `--species-validation` | TaxIDs for cross-species validation | pipeline default (human, mouse, rat, fly, worm) |
 | `--predict-phenotypes` | Predict knockout phenotype from PubMed, only for genes with no measured result (experimental) | off |
-| `--max-predictions` | Maximum RAG phenotype predictions to run for genes without a measured result; additional eligible genes are still rated but are at most CAUTION | 25 |
+| `--rag-mode` | Server-side model for RAG: `fast` (Llama 3.1 8B) or `in_depth` (Qwen 2.5 32B); every eligible gene is analysed | `fast` |
 | `--rag-report` | Per-gene literature reports (needs `--predict-phenotypes`) | off |
 | `--databases` | `quickgo`, `uniprot`, `all` (accepted for metadata tracking; queries always use QuickGO + UniProt) | `all` |
 | `--go-term-search` | Search GO terms by keyword | – |
@@ -206,7 +214,7 @@ demo/
 - Measured results exist for most genes of the common model organisms (about 14,400 mouse genes, 95% of human protein-coding genes through the mouse ortholog or DepMap, 5,700 yeast genes, and for zebrafish, fly and worm the genes that ZFIN, FlyBase and WormBase have curated: about 950 zebrafish, 4,900 fly and 4,100 worm genes) but not for every gene and not for most other species. A gene without a measurement is marked "Not verified" and rated at most CAUTION.
 - Knockout results depend on the strain and the allele; the report shows how many lines agree and rates a gene at least HIGH_CONCERN when any line was lethal. Mouse results are carried to human and rat genes only through one-to-one orthologs, and a gene needed by the embryo may still be fine in cultured cells (both are shown).
 - Cell-line essentiality comes from 1,178 cancer cell lines (DepMap 24Q4); your cell type may differ. Viable does not mean unaffected: shortened lifespan, infertility and affected organ systems are reported.
-- Phenotype prediction is keyword-based, experimental and only used for genes without a measured result or a lethality estimate; it often returns `UNKNOWN`. [VALIDATION.md](VALIDATION.md) has its measured accuracy.
+- Phenotype prediction is experimental and only used for genes without a measured result or a lethality estimate. The open language model must cite retrieved PMIDs for a non-`UNKNOWN` call; abstracts and model confidence are not substitutes for measurements.
 - Annotation data and even measurements cannot guarantee safety in a particular cell line or animal. Always validate experimentally.
 
 ---
