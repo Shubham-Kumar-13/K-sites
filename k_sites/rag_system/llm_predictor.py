@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 
 RAG_MODES = ("fast", "in_depth")
 DEFAULT_MODELS = {
-    "fast": "meta-llama/Meta-Llama-3.1-8B-Instruct",
-    "in_depth": "Qwen/Qwen2.5-32B-Instruct",
+    "fast": "hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4",
+    "in_depth": "Qwen/Qwen2.5-32B-Instruct-AWQ",
 }
 RISK_FOR_SEVERITY = {
     PhenotypeSeverity.LETHAL: RiskLevel.CRITICAL,
@@ -253,9 +253,15 @@ def _normalize_prediction(raw: Dict, publications: List[Dict], confidence_thresh
 
 
 def _build_prompt(symbol: str, taxid: str, aliases: List[str], publications: List[Dict],
-                  biological_context: Optional[str] = None) -> str:
+                  biological_context: Optional[str] = None, variant: str = "evidence") -> str:
+    if variant not in {"evidence", "concise"}:
+        raise ValueError("Prompt variant must be evidence or concise")
     alias_text = f"Aliases: {', '.join(aliases)}." if aliases else ""
     context_text = f"Research process context: {biological_context}. Use this only to interpret relevance, never as phenotype evidence." if biological_context else ""
+    examples = """Two miniature examples:
+- Abstract PMID 1: "GeneX null homozygotes died at E9.5." A LETHAL row has direct=true, gene_match=same_gene, organism_match=requested, intervention=null_mutation, outcome=lethal, and evidence_sentence exactly "GeneX null homozygotes died at E9.5."
+- Abstract PMID 2: "GeneX knockout mice were viable and healthy." The correct outcome is no_effect and severity MILD, not LETHAL; copy the sentence exactly as the evidence_sentence.
+""" if variant == "evidence" else ""
     abstract_list = [
         f"PMID {pub.get('pmid')}\nTitle: {pub.get('title') or 'Untitled'}\nAbstract: {pub.get('abstract') or ''}"
         for pub in publications
@@ -273,10 +279,7 @@ In paper_evidence include only papers that support or conflict with the verdict.
 
 Severity: LETHAL = death/non-viability; SEVERE = major viable defects; MODERATE = partial defects/reduced fitness; MILD = subtle or no observed phenotype; UNKNOWN = no direct clear evidence. Match risk_level deterministically: LETHAL→CRITICAL, SEVERE→HIGH, MODERATE→MEDIUM, MILD→LOW, UNKNOWN→UNKNOWN. Use UNKNOWN rather than guessing.
 
-Two miniature examples:
-- Abstract PMID 1: "GeneX null homozygotes died at E9.5." A LETHAL row has direct=true, gene_match=same_gene, organism_match=requested, intervention=null_mutation, outcome=lethal, and evidence_sentence exactly "GeneX null homozygotes died at E9.5."
-- Abstract PMID 2: "GeneX knockout mice were viable and healthy." The correct outcome is no_effect and severity MILD, not LETHAL; copy the sentence exactly as the evidence_sentence.
-
+{examples}
 Abstracts:
 {chr(10).join(abstract_list)}"""
 
@@ -293,15 +296,26 @@ class LocalLlmPredictor:
         timeout: Optional[float] = None,
         session=None,
         cache=None,
+        prompt_variant: Optional[str] = None,
     ):
         if mode not in RAG_MODES:
             raise ValueError(f"RAG mode must be one of {', '.join(RAG_MODES)}")
         self.mode = mode
+        self.prompt_variant = prompt_variant or os.getenv("KSITES_RAG_PROMPT_VARIANT", "evidence")
+        if self.prompt_variant not in {"evidence", "concise"}:
+            raise ValueError("Prompt variant must be evidence or concise")
         self.model = model or os.getenv(
             "KSITES_FAST_MODEL" if mode == "fast" else "KSITES_DEEP_MODEL",
             DEFAULT_MODELS[mode],
         )
-        self.base_url = (base_url or os.getenv("KSITES_LLM_BASE_URL", "http://127.0.0.1:8000/v1")).rstrip("/")
+        shared_url = os.getenv("KSITES_LLM_BASE_URL")
+        self.fast_base_url = (
+            base_url or os.getenv("KSITES_FAST_LLM_BASE_URL") or shared_url or "http://127.0.0.1:8000/v1"
+        ).rstrip("/")
+        deep_base_url = (
+            base_url or os.getenv("KSITES_DEEP_LLM_BASE_URL") or shared_url or "http://127.0.0.1:8001/v1"
+        ).rstrip("/")
+        self.base_url = self.fast_base_url if mode == "fast" else deep_base_url
         self.timeout = timeout or float(os.getenv("KSITES_LLM_TIMEOUT", "300"))
         self.max_tokens = int(os.getenv("KSITES_LLM_MAX_TOKENS", "3072"))
         self.confidence_threshold = float(os.getenv("KSITES_RAG_CONFIDENCE_THRESHOLD", "0.60"))
@@ -394,6 +408,7 @@ class LocalLlmPredictor:
             "biological_context": biological_context or "",
             "model": self.active_model,
             "mode": self.mode,
+            "prompt_variant": self.prompt_variant,
             "confidence_threshold": self.confidence_threshold,
             "context_budget": self.context_token_budget,
             "query_encoder": os.getenv("KSITES_RAG_QUERY_ENCODER", "ncbi/MedCPT-Query-Encoder"),
@@ -402,7 +417,9 @@ class LocalLlmPredictor:
 
     def _reason_from_publications(self, gene_symbol: str, organism_taxid: str, aliases: List[str],
                                   publications: List[Dict], biological_context: Optional[str]) -> PhenotypePrediction:
-        prompt = _build_prompt(gene_symbol, organism_taxid, aliases, publications, biological_context)
+        prompt = _build_prompt(
+            gene_symbol, organism_taxid, aliases, publications, biological_context, self.prompt_variant
+        )
         try:
             raw = self._call_llm(prompt)
         except Exception as error:
@@ -413,6 +430,7 @@ class LocalLlmPredictor:
             self.degraded_from = self.model
             self.degradation_reason = f"In-depth model failed ({error}); used the fast model instead"
             self.active_model = os.getenv("KSITES_FAST_MODEL", DEFAULT_MODELS["fast"])
+            self.base_url = self.fast_base_url
             logger.warning("%s; retrying %s with %s", self.degradation_reason, gene_symbol, self.active_model)
             try:
                 raw = self._call_llm(prompt)

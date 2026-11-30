@@ -220,6 +220,16 @@ def test_failed_prediction_is_not_cached_and_fast_recovery_clears_error(llm_serv
     assert len(requests) == 2
 
 
+def test_mode_specific_endpoints_are_portable_config(monkeypatch):
+    monkeypatch.setenv("KSITES_FAST_LLM_BASE_URL", "http://fast.internal/v1")
+    monkeypatch.setenv("KSITES_DEEP_LLM_BASE_URL", "http://deep.internal/v1")
+
+    predictor = LocalLlmPredictor(mode="in_depth", retriever=Retriever())
+
+    assert predictor.base_url == "http://deep.internal/v1"
+    assert predictor.fast_base_url == "http://fast.internal/v1"
+
+
 def test_invalid_mode_is_rejected():
     with pytest.raises(ValueError, match="RAG mode"):
         LocalLlmPredictor(mode="hosted")

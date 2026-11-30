@@ -1,0 +1,309 @@
+{
+  "format": 1,
+  "seed": 20261130,
+  "source": "Measured mouse knockout records with at least two concordant lines; mixed records excluded",
+  "calibration_per_class": 10,
+  "holdout_per_class": 20,
+  "genes": [
+    {
+      "symbol": "ELOF1",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "CDC16",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "PPP6C",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "RAB35",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "PCNP",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "CR1L",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "GART",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "PIGU",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "AARS1",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "ISY1",
+      "truth": "L",
+      "split": "calibration"
+    },
+    {
+      "symbol": "CUL7",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "MAPK8IP3",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "PTAR1",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "SALL3",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "NANS",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "CLCF1",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "ASH2L",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "CHST11",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "INPP5A",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "SLC13A4",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "POU2F2",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "INTS11",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "GUK1",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "CEP164",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "KIF26B",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "IKBKG",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "PUF60",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "CRYBG1",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "MVK",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "PIGL",
+      "truth": "L",
+      "split": "holdout"
+    },
+    {
+      "symbol": "GRN",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "SLAMF1",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "CHD3",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "AVPI1",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "TCRD-V1",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "TSPOAP1",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "GRIN3B",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "PALD1",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "RRAGB",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "IREB2",
+      "truth": "V",
+      "split": "calibration"
+    },
+    {
+      "symbol": "CERK",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "HALR1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "ANKRD31",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "LRRC71",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "ARHGAP25",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "SEC24A",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "PGC",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "SERPINA6",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "EMC10",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "NDRG4",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "ZFP831",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "DIXDC1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "PUS1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "COLGALT2",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "TTLL11",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "CCDC80",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "NEIL1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "FHOD1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "BNC1",
+      "truth": "V",
+      "split": "holdout"
+    },
+    {
+      "symbol": "4930590J08RIK",
+      "truth": "V",
+      "split": "holdout"
+    }
+  ]
+}

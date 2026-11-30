@@ -1,0 +1,477 @@
+{
+  "split_sha256": "aa9b51e26dc306d6da57023a3ae7ec59808f992bdd142a0ef9548fe661ba1ff5",
+  "mode": "fast",
+  "prompt_variant": "evidence",
+  "notes": [
+    "Calibration and hold-out genes are disjoint; the threshold is never fitted on hold-out genes.",
+    "Measured genes are biased towards studied genes and do not represent the full unmeasured-gene distribution.",
+    "UNKNOWN is counted separately, not silently treated as a correct viable or lethal call."
+  ],
+  "keyword_holdout": {
+    "metrics": {
+      "genes": 40,
+      "threshold": 0.0,
+      "lethal_sensitivity": 0.25,
+      "viable_false_alarm_rate": 0.2,
+      "unknown_rate": 0.7,
+      "coverage": 0.3,
+      "answered_lethal_sensitivity": 0.7142857142857143,
+      "answered_viable_false_alarm_rate": 0.8,
+      "balanced_accuracy_answered": 0.45714285714285713,
+      "counts": {
+        "measured_lethal": {
+          "lethal": 5,
+          "not_lethal": 2,
+          "unknown": 13
+        },
+        "measured_viable": {
+          "lethal": 4,
+          "not_lethal": 1,
+          "unknown": 15
+        }
+      }
+    },
+    "genes": [
+      {
+        "symbol": "CUL7",
+        "truth": "L",
+        "severity": "LETHAL",
+        "confidence_score": 0.6000000000000001,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 58 publications (0 with full text), 6 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (6 instances)"
+      },
+      {
+        "symbol": "MAPK8IP3",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 38 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "PTAR1",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 4 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. None of the 4 retrieved papers has a sentence describing the effect of losing PTAR1"
+      },
+      {
+        "symbol": "SALL3",
+        "truth": "L",
+        "severity": "LETHAL",
+        "confidence_score": 0.5,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 27 publications (0 with full text), 2 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (6 instances)"
+      },
+      {
+        "symbol": "NANS",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 35 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "CLCF1",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 32 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "ASH2L",
+        "truth": "L",
+        "severity": "MILD",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 55 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. Mild phenotype terms detected (1 instances)"
+      },
+      {
+        "symbol": "CHST11",
+        "truth": "L",
+        "severity": "LETHAL",
+        "confidence_score": 0.6000000000000001,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 29 publications (0 with full text), 4 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (3 instances)"
+      },
+      {
+        "symbol": "INPP5A",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 16 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "SLC13A4",
+        "truth": "L",
+        "severity": "LETHAL",
+        "confidence_score": 0.25,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 5 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Low. Lethality terms detected (2 instances)"
+      },
+      {
+        "symbol": "POU2F2",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 64 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "INTS11",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.35,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 17 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "GUK1",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 13 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "CEP164",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 31 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "KIF26B",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 35 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "IKBKG",
+        "truth": "L",
+        "severity": "LETHAL",
+        "confidence_score": 0.6000000000000001,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 88 publications (0 with full text), 4 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (2 instances)"
+      },
+      {
+        "symbol": "PUF60",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.6000000000000001,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 52 publications (0 with full text), 4 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "CRYBG1",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 10 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. None of the 10 retrieved papers has a sentence describing the effect of losing CRYBG1"
+      },
+      {
+        "symbol": "MVK",
+        "truth": "L",
+        "severity": "MILD",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 83 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. Mild phenotype terms detected (2 instances)"
+      },
+      {
+        "symbol": "PIGL",
+        "truth": "L",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 26 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "CERK",
+        "truth": "V",
+        "severity": "LETHAL",
+        "confidence_score": 0.55,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 57 publications (0 with full text), 3 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (4 instances)"
+      },
+      {
+        "symbol": "HALR1",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "No literature found for this gene"
+      },
+      {
+        "symbol": "ANKRD31",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.2,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 6 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "LRRC71",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 2 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "ARHGAP25",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 12 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "SEC24A",
+        "truth": "V",
+        "severity": "LETHAL",
+        "confidence_score": 0.5,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 16 publications (0 with full text), 5 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (9 instances)"
+      },
+      {
+        "symbol": "PGC",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 142 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "SERPINA6",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 19 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "EMC10",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.5,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 17 publications (0 with full text), 4 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "NDRG4",
+        "truth": "V",
+        "severity": "LETHAL",
+        "confidence_score": 0.55,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 39 publications (0 with full text), 3 phenotype terms extracted. Evidence quality: Medium. Lethality terms detected (5 instances)"
+      },
+      {
+        "symbol": "ZFP831",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 1 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. None of the 1 retrieved papers has a sentence describing the effect of losing ZFP831"
+      },
+      {
+        "symbol": "DIXDC1",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.3,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 16 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "PUS1",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.45,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 43 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Medium. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "COLGALT2",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.25,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 8 publications (0 with full text), 1 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "TTLL11",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 2 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. None of the 2 retrieved papers has a sentence describing the effect of losing TTLL11"
+      },
+      {
+        "symbol": "CCDC80",
+        "truth": "V",
+        "severity": "SEVERE",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 34 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. Severe phenotype terms detected (1 instances)"
+      },
+      {
+        "symbol": "NEIL1",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 77 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "FHOD1",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 30 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      },
+      {
+        "symbol": "BNC1",
+        "truth": "V",
+        "severity": "LETHAL",
+        "confidence_score": 0.4,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 47 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. Lethality terms detected (1 instances)"
+      },
+      {
+        "symbol": "4930590J08RIK",
+        "truth": "V",
+        "severity": "UNKNOWN",
+        "confidence_score": 0.1,
+        "model": "all-MiniLM-L6-v2 + keyword rules",
+        "degraded_from": null,
+        "degradation_reason": null,
+        "supporting_pmids": [],
+        "reasoning": "Confidence based on 2 publications (0 with full text), 0 phenotype terms extracted. Evidence quality: Low. No clear severity indicators found in literature"
+      }
+    ]
+  }
+}
