@@ -263,8 +263,6 @@ This handoff was generated from:
 ```
 C:\Users\HP\Desktop\Work\K-Sites
 Branch: feature/local-open-source-rag
-Commit: f2e8bb4
+Commit: 388e06e
 Date: 2026-12-03
 ```
-
-The only remaining untracked folder is `ui-prototype-v2/`, which contains the current working "light search" UI prototype. It is not part of the RAG deployment.
