@@ -21,7 +21,7 @@ def render():
 def test_headings_and_paragraphs(render):
     html = render("# Title\n\nFirst line\nsecond line.\n\n## Part 2\n\nNext.")
 
-    assert "<h1>Title</h1>" in html and "<h2>Part 2</h2>" in html
+    assert '<h1 id="title">Title</h1>' in html and '<h2 id="part-2">Part 2</h2>' in html
     assert "<p>First line second line.</p>" in html and "<p>Next.</p>" in html
 
 
@@ -73,6 +73,6 @@ def test_the_validation_report_becomes_a_page(render):
     html = render(report)
 
     assert html.count("<table") >= 4 and "|---" not in html
-    assert "<h1>Validation of the measured knockout evidence</h1>" in html
+    assert '<h1 id="validation-of-the-measured-knockout-evidence">Validation of the measured knockout evidence</h1>' in html
     assert 'href="https://doi.org/10.1093/emboj/19.6.1397"' in html
     assert "<pre><code>" in html and "<em>measured</em>" in html and "<code>tools/evaluate_knockout_evidence.py</code>" in html

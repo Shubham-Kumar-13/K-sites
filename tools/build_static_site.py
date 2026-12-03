@@ -90,6 +90,8 @@ def rewrite_links(html: str) -> str:
         html = html.replace(f"href={old}", f"href={new}")
     # in-page anchors on the help page, e.g. href="/help#pleiotropy"
     html = re.sub(r'href="/help#', 'href="help.html#', html)
+    # query-string links back to the home page, e.g. href="/?rerun=1&..."
+    html = re.sub(r'href="/\?', 'href="index.html?', html)
     return html
 
 
