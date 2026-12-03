@@ -1,6 +1,8 @@
 # K-Sites Server Handoff
 
 > Give this file to the Kimi Code instance on the Linux GPU server. It summarizes the current state of the project and the exact next steps.
+>
+> Target server: Ubuntu 26.04, NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB GDDR7), 2× Intel Xeon 6515P, 1 TiB RAM.
 
 ---
 
@@ -22,13 +24,13 @@
 
 - **Git remote:** `mine` → `https://github.com/Shubham-Kumar-13/K-sites.git`
 - **Default branch:** `main` at `ee66c47` — this is the current live website code, **untouched**.
-- **Active development branch:** `feature/local-open-source-rag` at `f2e8bb4`
+- **Active development branch:** `feature/local-open-source-rag` at `a66e12e`
 - **Other local branch:** `ui-redesign` (no unique commits)
 
-The `feature/local-open-source-rag` branch has **not been pushed to GitHub yet**. Push it first if the server will clone/pull:
+The `feature/local-open-source-rag` branch is now on GitHub. Clone it directly:
 
 ```bash
-git push mine feature/local-open-source-rag
+git clone -b feature/local-open-source-rag https://github.com/Shubham-Kumar-13/K-sites.git
 ```
 
 ---
@@ -73,8 +75,8 @@ The old RAG system (free MiniLM embedding + optional user-provided OpenAI API ke
 
 ## 4. What is pending
 
-1. **Push `feature/local-open-source-rag` to GitHub** (if not already done).
-2. **Set up the Linux A6000 GPU server** using the plan below.
+1. **Set up the Linux GPU server** using the plan below.
+2. **Check for existing GPU processes** and adjust vLLM GPU memory shares if needed.
 3. **Download the production AWQ models** and run them with vLLM.
 4. **Run a real open-model benchmark** using `tools/evaluate_rag_phenotype.py` and compare Fast vs In-depth prompt variants.
 5. **Verify the website result card** shows real, verified PMID citations.
@@ -84,9 +86,14 @@ The old RAG system (free MiniLM embedding + optional user-provided OpenAI API ke
 
 ## 5. Server hardware and space
 
-- **GPU:** NVIDIA RTX A6000 (48 GB VRAM)
-- **RAM:** at least 64 GB
-- **Disk:** 100 GB recommended, 35–40 GB minimum
+Actual target server:
+
+- **GPU:** NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB GDDR7 VRAM)
+- **CPU:** 2 × Intel Xeon 6515P (64 threads)
+- **RAM:** 1 TiB
+- **Disk:** 169 GB free on root, 337 GB free on `/data`
+
+**Important:** at handoff time, another process is already using ~27.5 GB VRAM on the GPU. Before starting vLLM, check `nvidia-smi` and either stop that process (if safe) or reduce vLLM's GPU memory shares so all three workloads fit in 96 GB.
 
 Model file sizes:
 
@@ -138,7 +145,25 @@ KSITES_EVIDENCE_DIR=/path/to/webapp/results/evidence-data
 
 Do not commit `deploy/rag.env` — it contains secrets.
 
-### 6.4 Start the LLM servers
+### 6.4 Check GPU usage before starting vLLM
+
+Before launching the models, check what is already on the GPU:
+
+```bash
+nvidia-smi
+ps -fp <PID-of-any-existing-gpu-process>
+```
+
+If another process is using VRAM and you cannot stop it, reduce vLLM's shares in `deploy/rag.env` so the total fits in 96 GB. For example, if an unrelated process is using ~27 GB:
+
+```bash
+KSITES_FAST_GPU_SHARE=0.15      # ~14 GB
+KSITES_DEEP_GPU_SHARE=0.35      # ~34 GB
+```
+
+If the GPU is free, the defaults (0.25 / 0.60) are fine.
+
+### 6.5 Start the LLM servers
 
 ```bash
 set -a; source deploy/rag.env; set +a
@@ -213,7 +238,7 @@ Set `KSITES_RAG_CONFIDENCE_THRESHOLD` only from these calibration results.
 - **Do not commit secrets.** `deploy/rag.env`, `.env`, and any API keys stay local.
 - **Do not modify `main` directly.** Keep work on `feature/local-open-source-rag` until validated.
 - **The live website on `main` must keep working.** Any merge to `main` should be tested end-to-end.
-- **CPU preview is not production.** The GGUF files on this PC were only for local validation. Use vLLM + AWQ on the A6000.
+- **CPU preview is not production.** The GGUF files on this PC were only for local validation. Use vLLM + AWQ on the RTX PRO 6000.
 - **The 32B model needs most of the GPU.** MedCPT retrieval and reranking default to CPU in `deploy/rag.env.example` to leave VRAM for the LLMs.
 
 ---

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # K-Sites Linux GPU server setup script.
-# Run this after cloning/pulling the repository on the A6000 server.
+# Run this after cloning/pulling the repository on the GPU server.
+# Target: NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB VRAM).
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_URL="https://github.com/Shubham-Kumar-13/K-sites.git"
@@ -20,7 +21,19 @@ if [[ "$OSTYPE" != linux* ]]; then
 fi
 
 if ! command -v nvidia-smi >/dev/null 2>&1; then
-    echo "WARNING: nvidia-smi not found. An NVIDIA GPU (A6000) is required for vLLM." >&2
+    echo "WARNING: nvidia-smi not found. An NVIDIA GPU is required for vLLM." >&2
+else
+    echo ""
+    echo "=== Current GPU status ==="
+    nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free --format=csv,noheader
+    echo ""
+    echo "=== GPU processes ==="
+    nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader || true
+    echo ""
+    echo "If another process is already using significant VRAM, you must either:"
+    echo "  a) Stop it before running vLLM, or"
+    echo "  b) Reduce KSITES_FAST_GPU_SHARE and KSITES_DEEP_GPU_SHARE in ${ROOT_DIR}/deploy/rag.env"
+    echo ""
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -113,16 +126,18 @@ echo ""
 echo "Setup complete. Next steps:"
 echo ""
 echo "  1. Edit ${ENV_FILE} with real secrets and paths."
-echo "  2. Source the environment:"
+echo "  2. Check GPU usage: nvidia-smi"
+echo "     If another process is using VRAM, lower KSITES_FAST_GPU_SHARE / KSITES_DEEP_GPU_SHARE in ${ENV_FILE}."
+echo "  3. Source the environment:"
 echo "       set -a; source ${ENV_FILE}; set +a"
-echo "  3. Start the LLM servers:"
+echo "  4. Start the LLM servers:"
 echo "       ${ROOT_DIR}/deploy/start_rag_models.sh"
-echo "  4. Wait for both endpoints:"
+echo "  5. Wait for both endpoints:"
 echo "       curl http://127.0.0.1:8000/v1/models"
 echo "       curl http://127.0.0.1:8001/v1/models"
-echo "  5. Start Flask:"
+echo "  6. Start Flask:"
 echo "       python ${ROOT_DIR}/webapp/app.py"
-echo "  6. Run validation:"
+echo "  7. Run validation:"
 echo "       python ${ROOT_DIR}/tools/evaluate_rag_phenotype.py --mode fast --prompt-variant evidence --calibrate --out .cache/rag-fast-evidence.json"
 echo ""
 echo "Do not commit ${ENV_FILE} or .venv."
