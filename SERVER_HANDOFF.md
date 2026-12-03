@@ -1,8 +1,10 @@
 # K-Sites Server Handoff
 
-> Give this file to the Kimi Code instance on the Linux GPU server. It summarizes the current state of the project and the exact next steps.
+> Give this file to the Kimi Code instance on the Linux GPU server. It summarizes the current state of the whole K-Sites project and the exact next steps.
 >
 > Target server: Ubuntu 26.04, NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB GDDR7), 2× Intel Xeon 6515P, 1 TiB RAM.
+>
+> Scope: this server will run the **entire K-Sites Flask backend** (organism/GO resolution, analysis pipeline, job queue, measured-knockout evidence API, and the new local RAG feature). The static frontend remains hosted on GitHub Pages.
 
 ---
 
@@ -35,7 +37,20 @@ git clone -b feature/local-open-source-rag https://github.com/Shubham-Kumar-13/K
 
 ---
 
-## 3. What has been implemented on this branch
+## 3. What this server runs
+
+The Flask backend (`webapp/app.py`) is the heart of K-Sites. It exposes the API that the static GitHub Pages frontend calls. Its responsibilities include:
+
+- **Organism and GO term resolution:** convert a free-text organism name to a TaxID and a GO term name/ID to a gene list.
+- **Analysis pipeline:** score genes by pleiotropy, collect measured knockout evidence, and rank genes by safety.
+- **Job queue:** SQLite-backed async job runner for long analyses.
+- **Measured-knockout evidence API:** serve pre-built evidence JSON files from `webapp/results/evidence-data/`.
+- **RAG phenotype prediction:** optional local LLM inference for genes without measured data.
+- **Results export:** CSV, XLSX, and static HTML report generation.
+
+The static site in `site/` is built separately by GitHub Actions and points its API base at this backend.
+
+### RAG changes on this branch
 
 The old RAG system (free MiniLM embedding + optional user-provided OpenAI API key) has been replaced with a fully local, open-source LLM pipeline.
 
@@ -75,12 +90,13 @@ The old RAG system (free MiniLM embedding + optional user-provided OpenAI API ke
 
 ## 4. What is pending
 
-1. **Set up the Linux GPU server** using the plan below.
-2. **Check for existing GPU processes** and adjust vLLM GPU memory shares if needed.
-3. **Download the production AWQ models** and run them with vLLM.
-4. **Run a real open-model benchmark** using `tools/evaluate_rag_phenotype.py` and compare Fast vs In-depth prompt variants.
-5. **Verify the website result card** shows real, verified PMID citations.
-6. **Decide whether to merge** `feature/local-open-source-rag` into `main` after validation.
+1. **Set up the Linux GPU server** for the whole K-Sites Flask backend using the plan below.
+2. **Verify the backend basics:** health endpoint, organism/GO resolution, evidence data serving, and a small analysis job.
+3. **Check for existing GPU processes** and adjust vLLM GPU memory shares if needed.
+4. **Download the production AWQ models** and run them with vLLM.
+5. **Run a real open-model benchmark** using `tools/evaluate_rag_phenotype.py` and compare Fast vs In-depth prompt variants.
+6. **Verify the website result card** shows real, verified PMID citations.
+7. **Decide whether to merge** `feature/local-open-source-rag` into `main` after validation.
 
 ---
 
@@ -185,19 +201,37 @@ set -a; source deploy/rag.env; set +a
 python webapp/app.py
 ```
 
-The public site (GitHub Pages) should point its API base at this Flask backend.
+Check the backend is healthy:
+
+```bash
+curl http://127.0.0.1:5000/api/health
+curl -s -H "X-KSites-Token: token" http://127.0.0.1:5000/api/auth/check
+```
+
+The public site (GitHub Pages) should point its API base at this Flask backend. If the backend port or host changes, rebuild the static site with:
+
+```bash
+python tools/build_static_site.py --api-base https://your-server.example.com --out site
+```
 
 ---
 
 ## 7. Validation checklist on the server
 
-Run these before claiming the feature is ready:
+Run these before claiming the backend is ready:
 
 ```bash
 # 1. Unit tests
 python -m pytest tests/test_rag_system.py tests/test_biological_retriever.py tests/test_site_builders.py tests/test_markdown_lite.py -v
 
-# 2. Real-model calibration (Fast, evidence prompt)
+# 2. Backend basics
+python -c "from k_sites.workflow.pipeline import run_pipeline; print('pipeline import OK')"
+curl http://127.0.0.1:5000/api/health
+
+# 3. Run a small analysis job end-to-end (no RAG first)
+# Use the web UI or the CLI to analyze a small GO term, e.g. human GO:0006284.
+
+# 4. Real-model calibration (Fast, evidence prompt)
 python tools/evaluate_rag_phenotype.py --mode fast --prompt-variant evidence --calibrate \
   --out .cache/rag-fast-evidence.json
 
