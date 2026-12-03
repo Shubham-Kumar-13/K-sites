@@ -1,0 +1,245 @@
+# K-Sites Server Handoff
+
+> Give this file to the Kimi Code instance on the Linux GPU server. It summarizes the current state of the project and the exact next steps.
+
+---
+
+## 1. Project overview
+
+**K-Sites** helps molecular biologists choose a safe gene to knockout. For a chosen Gene Ontology (GO) term it ranks genes by:
+
+- Pleiotropy (how many biological processes the gene is involved in)
+- Measured knockout evidence from mouse, yeast, zebrafish, fly, worm, human cell lines
+- gnomAD population constraint, GTEx expression, Ensembl paralogs
+- For genes with no measured data: an optional RAG phenotype prediction from PubMed abstracts
+
+**Live public site:** hosted on GitHub Pages (`site/`), built by `.github/workflows/pages.yml`.
+**Backend:** Flask app (`webapp/app.py`) that runs locally and is exposed through ngrok/cloudflared.
+
+---
+
+## 2. Repository state
+
+- **Git remote:** `mine` → `https://github.com/Shubham-Kumar-13/K-sites.git`
+- **Default branch:** `main` at `ee66c47` — this is the current live website code, **untouched**.
+- **Active development branch:** `feature/local-open-source-rag` at `f2e8bb4`
+- **Other local branch:** `ui-redesign` (no unique commits)
+
+The `feature/local-open-source-rag` branch has **not been pushed to GitHub yet**. Push it first if the server will clone/pull:
+
+```bash
+git push mine feature/local-open-source-rag
+```
+
+---
+
+## 3. What has been implemented on this branch
+
+The old RAG system (free MiniLM embedding + optional user-provided OpenAI API key) has been replaced with a fully local, open-source LLM pipeline.
+
+### New RAG behavior
+
+- **Single on/off toggle** in the UI for phenotype prediction.
+- **Two inference modes:**
+  - **Fast search** — lighter model, faster, for many genes.
+  - **In-depth search** — stronger model, slower, for deeper reasoning.
+- **No user API key required.** The website uses the project's own NCBI API key (stored as an environment variable, not in code).
+- **Biomedical retrieval:** PubMed/Europe PMC search, MedCPT cross-encoder reranking, abstract deduplication.
+- **Structured reasoning:** the LLM returns JSON evidence with PMID citations; citations are validated before they change a verdict.
+- **Graceful degradation:** In-depth falls back to Fast; if both fail, the gene gets `UNKNOWN` rather than a guessed severity.
+- **No gene cap** on RAG — it runs on every unmeasured gene the user requests (bounded by PubMed `retmax` and context-token budget).
+
+### Key files changed/added
+
+- `k_sites/rag_system/` — new retrieval, prompt, and inference engine
+- `k_sites/workflow/safety_recommender.py` — updated to consume structured RAG output
+- `webapp/app.py` — new `rag_mode` column, Fast/In-depth UI toggle, removed API-key fields
+- `webapp/static/js/engine/safety.js`, `webapp/static/js/results.js` — updated UI controls
+- `webapp/utils/help_content.py` — updated help text
+- `deploy/RAG_SERVER.md` — production server instructions
+- `tools/evaluate_rag_phenotype.py` — reproducible benchmark and calibration
+
+### Local validation done on this PC
+
+- Both 8B and 32B GGUF models downloaded.
+- `llama.cpp` Windows runtime downloaded.
+- 32B smoke test passed (mock abstract → valid JSON evidence).
+- 8B unit test passed (mock PubMed result → valid structured prediction).
+- 47-gene website preview job ran to completion on CPU (human, GO:0006284 base-excision repair, Fast mode).
+- Real PubMed → 8B inference **timed out** after 15 minutes because CPU inference is too slow.
+- **Result card with real RAG citations was not verified on this PC.**
+
+---
+
+## 4. What is pending
+
+1. **Push `feature/local-open-source-rag` to GitHub** (if not already done).
+2. **Set up the Linux A6000 GPU server** using the plan below.
+3. **Download the production AWQ models** and run them with vLLM.
+4. **Run a real open-model benchmark** using `tools/evaluate_rag_phenotype.py` and compare Fast vs In-depth prompt variants.
+5. **Verify the website result card** shows real, verified PMID citations.
+6. **Decide whether to merge** `feature/local-open-source-rag` into `main` after validation.
+
+---
+
+## 5. Server hardware and space
+
+- **GPU:** NVIDIA RTX A6000 (48 GB VRAM)
+- **RAM:** at least 64 GB
+- **Disk:** 100 GB recommended, 35–40 GB minimum
+
+Model file sizes:
+
+| Model | Purpose | Approximate size |
+|---|---|---|
+| `hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4` | Fast search | ~5 GB |
+| `Qwen/Qwen2.5-32B-Instruct-AWQ` | In-depth search | ~20 GB |
+
+---
+
+## 6. Server setup plan
+
+### 6.1 Copy what you can from this PC
+
+You can copy:
+
+- The entire git repository
+- `webapp/results/evidence-data/` (measured knockout evidence, ~21 MB)
+
+You **cannot** copy and reuse directly:
+
+- `.venv/` — it is a Windows virtual environment; recreate it on Linux.
+- `.cache/llama-runtime/` — `llama-server.exe` and DLLs are Windows-only.
+- `cloudflared.exe` — Windows binary.
+
+For best GPU performance, do **not** reuse the local GGUF files. Download the AWQ models and serve them with vLLM.
+
+### 6.2 Install dependencies
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -r deploy/requirements-rag-server.txt
+```
+
+### 6.3 Configure environment
+
+Create `deploy/rag.env` from `deploy/rag.env.example` and fill in at least:
+
+```bash
+NCBI_API_KEY=<the project's NCBI key>
+KSITES_FAST_MODEL=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4
+KSITES_FAST_LLM_BASE_URL=http://127.0.0.1:8000/v1
+KSITES_DEEP_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ
+KSITES_DEEP_LLM_BASE_URL=http://127.0.0.1:8001/v1
+KSITES_EVIDENCE_DIR=/path/to/webapp/results/evidence-data
+```
+
+Do not commit `deploy/rag.env` — it contains secrets.
+
+### 6.4 Start the LLM servers
+
+```bash
+set -a; source deploy/rag.env; set +a
+chmod +x deploy/start_rag_models.sh
+deploy/start_rag_models.sh
+```
+
+Wait for both endpoints:
+
+```bash
+curl http://127.0.0.1:8000/v1/models
+curl http://127.0.0.1:8001/v1/models
+```
+
+### 6.5 Start Flask
+
+```bash
+set -a; source deploy/rag.env; set +a
+python webapp/app.py
+```
+
+The public site (GitHub Pages) should point its API base at this Flask backend.
+
+---
+
+## 7. Validation checklist on the server
+
+Run these before claiming the feature is ready:
+
+```bash
+# 1. Unit tests
+python -m pytest tests/test_rag_system.py tests/test_biological_retriever.py tests/test_site_builders.py tests/test_markdown_lite.py -v
+
+# 2. Real-model calibration (Fast, evidence prompt)
+python tools/evaluate_rag_phenotype.py --mode fast --prompt-variant evidence --calibrate \
+  --out .cache/rag-fast-evidence.json
+
+# 3. Real-model calibration (Fast, concise prompt)
+python tools/evaluate_rag_phenotype.py --mode fast --prompt-variant concise --calibrate \
+  --out .cache/rag-fast-concise.json
+
+# 4. Real-model calibration (In-depth)
+python tools/evaluate_rag_phenotype.py --mode in_depth --prompt-variant evidence --calibrate \
+  --out .cache/rag-deep-evidence.json --include-keyword
+```
+
+Compare:
+
+- Lethal sensitivity
+- Viable false-alarm rate
+- UNKNOWN coverage
+- Whether cited PMIDs are real and support the claim
+- Runtime per gene
+- Model-downgrade events
+
+Set `KSITES_RAG_CONFIDENCE_THRESHOLD` only from these calibration results.
+
+---
+
+## 8. Known test state
+
+- The stale `lastfailed` pytest cache was cleared on this PC.
+- Two real test failures were fixed and committed in `f2e8bb4`:
+  - `tests/test_markdown_lite.py` — updated for heading IDs
+  - `tools/build_static_site.py` — fixed rerun-link rewriting for static site
+- Run `pytest` on the server to confirm the suite is green before merging.
+
+---
+
+## 9. Important notes for the server-side agent
+
+- **Do not commit secrets.** `deploy/rag.env`, `.env`, and any API keys stay local.
+- **Do not modify `main` directly.** Keep work on `feature/local-open-source-rag` until validated.
+- **The live website on `main` must keep working.** Any merge to `main` should be tested end-to-end.
+- **CPU preview is not production.** The GGUF files on this PC were only for local validation. Use vLLM + AWQ on the A6000.
+- **The 32B model needs most of the GPU.** MedCPT retrieval and reranking default to CPU in `deploy/rag.env.example` to leave VRAM for the LLMs.
+
+---
+
+## 10. Useful references
+
+- `deploy/RAG_SERVER.md` — detailed production server instructions
+- `ARCHITECTURE.md` — overall system architecture
+- `DEPLOYMENT.md` — deployment notes for the live site
+- `FEATURE_IMPLEMENTATION_SUMMARY.md` — feature changelog
+- `webapp/utils/help_content.py` — user-facing explanations of evidence types and RAG
+- `k_sites/knockout_evidence/assessment.py` — how "estimate" evidence is calculated
+- `k_sites/workflow/safety_recommender.py` — how safety verdicts are assigned
+- `k_sites/workflow/pipeline.py` — overall analysis pipeline
+
+---
+
+## 11. Current working directory context
+
+This handoff was generated from:
+
+```
+C:\Users\HP\Desktop\Work\K-Sites
+Branch: feature/local-open-source-rag
+Commit: f2e8bb4
+Date: 2026-12-03
+```
+
+The only remaining untracked folder is `ui-prototype-v2/`, which contains the current working "light search" UI prototype. It is not part of the RAG deployment.
